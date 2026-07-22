@@ -1,0 +1,172 @@
+/* ================================================================
+   AttendAI — Animations & Transitions
+================================================================ */
+
+/* === KEYFRAMES === */
+@keyframes fade-in {
+  from { opacity:0; transform:translateY(8px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+@keyframes slide-up {
+  from { opacity:0; transform:translateY(40px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+@keyframes slide-down {
+  from { opacity:0; transform:translateY(-12px); }
+  to   { opacity:1; transform:translateY(0); }
+}
+
+@keyframes logo-pulse {
+  0%, 100% { transform:scale(1);   filter:drop-shadow(0 0 20px rgba(124,58,237,0.6)); }
+  50%       { transform:scale(1.06); filter:drop-shadow(0 0 40px rgba(124,58,237,0.9)); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { box-shadow:0 0 20px rgba(124,58,237,0.3); }
+  50%       { box-shadow:0 0 40px rgba(124,58,237,0.7); }
+}
+
+@keyframes spin {
+  from { transform:rotate(0deg); }
+  to   { transform:rotate(360deg); }
+}
+
+@keyframes progress-fill {
+  from { width:0%; }
+}
+
+@keyframes card-in {
+  from { opacity:0; transform:translateY(20px) scale(0.97); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+
+@keyframes bounce-in {
+  0%   { transform:scale(0.3);  opacity:0; }
+  50%  { transform:scale(1.08); opacity:1; }
+  70%  { transform:scale(0.95); }
+  100% { transform:scale(1); }
+}
+
+@keyframes shake {
+  0%,100%     { transform:translateX(0); }
+  10%,30%,50%,70%,90% { transform:translateX(-6px); }
+  20%,40%,60%,80%     { transform:translateX(6px); }
+}
+
+@keyframes shimmer {
+  0%   { background-position:-200% 0; }
+  100% { background-position:200% 0; }
+}
+
+@keyframes float {
+  0%,100% { transform:translateY(0px); }
+  50%     { transform:translateY(-8px); }
+}
+
+@keyframes ring-fill {
+  from { stroke-dasharray:0 251; }
+}
+
+/* === APPLIED ANIMATIONS === */
+
+/* Page enter */
+.page.active { animation:fade-in 0.3s ease both; }
+
+/* Subject cards stagger */
+.subject-card:nth-child(1) { animation:card-in 0.4s 0.05s ease both; }
+.subject-card:nth-child(2) { animation:card-in 0.4s 0.10s ease both; }
+.subject-card:nth-child(3) { animation:card-in 0.4s 0.15s ease both; }
+.subject-card:nth-child(4) { animation:card-in 0.4s 0.20s ease both; }
+.subject-card:nth-child(5) { animation:card-in 0.4s 0.25s ease both; }
+.subject-card:nth-child(6) { animation:card-in 0.4s 0.30s ease both; }
+
+/* Detail card stagger */
+.subject-detail-card:nth-child(1) { animation:card-in 0.35s 0.05s ease both; }
+.subject-detail-card:nth-child(2) { animation:card-in 0.35s 0.12s ease both; }
+.subject-detail-card:nth-child(3) { animation:card-in 0.35s 0.19s ease both; }
+.subject-detail-card:nth-child(4) { animation:card-in 0.35s 0.26s ease both; }
+.subject-detail-card:nth-child(5) { animation:card-in 0.35s 0.33s ease both; }
+.subject-detail-card:nth-child(6) { animation:card-in 0.35s 0.40s ease both; }
+
+/* Progress bars */
+.sc-bar-fill { animation:progress-fill 0.9s cubic-bezier(0.34,1.56,0.64,1) both; }
+.sdc-fill    { animation:progress-fill 1.0s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+/* Hero ring */
+.dashboard-hero { animation:fade-in 0.5s ease both; }
+
+/* AI banner */
+.ai-banner:not(.hidden) { animation:slide-down 0.4s ease both; }
+
+/* Mark items */
+.mark-item:nth-child(1) { animation:card-in 0.3s 0.03s ease both; }
+.mark-item:nth-child(2) { animation:card-in 0.3s 0.07s ease both; }
+.mark-item:nth-child(3) { animation:card-in 0.3s 0.11s ease both; }
+.mark-item:nth-child(4) { animation:card-in 0.3s 0.15s ease both; }
+.mark-item:nth-child(5) { animation:card-in 0.3s 0.19s ease both; }
+.mark-item:nth-child(6) { animation:card-in 0.3s 0.23s ease both; }
+.mark-item:nth-child(7) { animation:card-in 0.3s 0.27s ease both; }
+.mark-item:nth-child(8) { animation:card-in 0.3s 0.31s ease both; }
+
+/* Today list items */
+.today-class:nth-child(1) { animation:card-in 0.3s 0.1s ease both; }
+.today-class:nth-child(2) { animation:card-in 0.3s 0.15s ease both; }
+.today-class:nth-child(3) { animation:card-in 0.3s 0.20s ease both; }
+.today-class:nth-child(4) { animation:card-in 0.3s 0.25s ease both; }
+.today-class:nth-child(5) { animation:card-in 0.3s 0.30s ease both; }
+
+/* Chart cards */
+.chart-card:nth-child(1) { animation:card-in 0.4s 0.08s ease both; }
+.chart-card:nth-child(2) { animation:card-in 0.4s 0.18s ease both; }
+.chart-card:nth-child(3) { animation:card-in 0.4s 0.28s ease both; }
+
+/* Timetable days */
+.tt-day-card:nth-child(1) { animation:card-in 0.35s 0.05s ease both; }
+.tt-day-card:nth-child(2) { animation:card-in 0.35s 0.12s ease both; }
+.tt-day-card:nth-child(3) { animation:card-in 0.35s 0.19s ease both; }
+.tt-day-card:nth-child(4) { animation:card-in 0.35s 0.26s ease both; }
+.tt-day-card:nth-child(5) { animation:card-in 0.35s 0.33s ease both; }
+
+/* Settings cards */
+.settings-card:nth-child(1) { animation:card-in 0.35s 0.05s ease both; }
+.settings-card:nth-child(2) { animation:card-in 0.35s 0.12s ease both; }
+.settings-card:nth-child(3) { animation:card-in 0.35s 0.19s ease both; }
+.settings-card:nth-child(4) { animation:card-in 0.35s 0.26s ease both; }
+.settings-card:nth-child(5) { animation:card-in 0.35s 0.33s ease both; }
+
+/* Skeleton / loading shimmer */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-1) 25%, var(--bg-2) 50%, var(--bg-1) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: var(--r-sm);
+}
+
+/* Alert shake */
+.alert-shake { animation: shake 0.5s ease; }
+
+/* Logo float (settings page or empty state) */
+.float-icon { animation: float 3s ease-in-out infinite; }
+
+/* Hover micro-interactions */
+.subject-card:hover .sc-bar-fill { filter:brightness(1.15); }
+.subject-card:hover .sc-pct { transform:scale(1.05); }
+.sc-pct { transition:transform 0.2s ease; }
+
+/* Critical alert pulse */
+.notif-badge { animation:glow-pulse 2s ease-in-out infinite; }
+
+/* Transition utilities */
+.transition-all { transition:all 0.2s ease; }
+.transition-slow { transition:all 0.35s ease; }
+
+/* Reduced motion override */
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after {
+    animation-duration:0.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:0.01ms !important;
+  }
+}

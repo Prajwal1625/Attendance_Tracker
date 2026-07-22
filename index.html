@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AttendAI — Smart Attendance Tracker · Sem VII</title>
+  <meta name="description" content="AI-powered college attendance tracker to maintain 87% attendance in all subjects for Semester VII.">
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/main.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/animations.css">
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     LOADING SCREEN
+══════════════════════════════════════════════════════════════════ -->
+<div id="loading-screen" class="loading-screen">
+  <div class="loading-content">
+    <div class="loading-logo-wrap">
+      <svg class="loading-logo-svg" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="80" height="80" rx="22" fill="url(#lgrad1)"/>
+        <circle cx="40" cy="34" r="13" stroke="white" stroke-width="3" stroke-dasharray="5 2.5" opacity="0.8"/>
+        <path d="M27 44 Q40 58 53 44" stroke="white" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.9"/>
+        <circle cx="40" cy="34" r="5" fill="white"/>
+        <path d="M55 18 L62 11 M60 22 L67 22 M55 26 L62 33" stroke="white" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+        <defs>
+          <linearGradient id="lgrad1" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#7C3AED"/>
+            <stop offset="1" stop-color="#06B6D4"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+    <h1 class="loading-title">AttendAI</h1>
+    <p class="loading-subtitle">Smart Attendance Tracker · Semester VII</p>
+    <div class="loading-bar-wrap">
+      <div class="loading-bar-fill" id="loading-fill"></div>
+    </div>
+    <p class="loading-status" id="loading-status">Initializing…</p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     ONBOARDING
+══════════════════════════════════════════════════════════════════ -->
+<div id="onboarding" class="onboarding-screen hidden">
+  <div class="onboard-card">
+    <div class="onboard-header">
+      <svg class="onboard-logo" viewBox="0 0 80 80" fill="none">
+        <rect width="80" height="80" rx="22" fill="url(#lgrad2)"/>
+        <circle cx="40" cy="34" r="13" stroke="white" stroke-width="3" stroke-dasharray="5 2.5" opacity="0.8"/>
+        <path d="M27 44 Q40 58 53 44" stroke="white" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <circle cx="40" cy="34" r="5" fill="white"/>
+        <defs>
+          <linearGradient id="lgrad2" x1="0" y1="0" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#7C3AED"/><stop offset="1" stop-color="#06B6D4"/>
+          </linearGradient>
+        </defs>
+      </svg>
+      <h2>Welcome to AttendAI</h2>
+      <p>Your AI-powered academic companion</p>
+    </div>
+
+    <!-- Step 1: Profile -->
+    <div class="onboard-step" id="step-1">
+      <h3>👤 Tell us about yourself</h3>
+      <div class="form-group">
+        <label class="form-label">Full Name *</label>
+        <input type="text" id="student-name" class="form-input" placeholder="Enter your full name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">USN / Roll Number</label>
+        <input type="text" id="student-usn" class="form-input" placeholder="e.g., 1XX22AD001">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Select Your Lab Batch</label>
+        <div class="batch-selector">
+          <label class="batch-option">
+            <input type="radio" name="batch" value="B1" checked>
+            <div class="batch-card">
+              <div class="batch-title">Batch B1</div>
+              <div class="batch-info">DL&amp;RL Lab: Wed · SML Lab: Fri</div>
+            </div>
+          </label>
+          <label class="batch-option">
+            <input type="radio" name="batch" value="B2">
+            <div class="batch-card">
+              <div class="batch-title">Batch B2</div>
+              <div class="batch-info">SML Lab: Wed · DL&amp;RL Lab: Fri</div>
+            </div>
+          </label>
+        </div>
+      </div>
+      <button class="btn-primary btn-block" id="onboard-next-btn" onclick="AttendApp.nextOnboardStep()">
+        Continue →
+      </button>
+    </div>
+
+    <!-- Step 2: Confirmation -->
+    <div class="onboard-step hidden" id="step-2">
+      <h3>📋 Semester Configuration</h3>
+      <div class="config-list">
+        <div class="config-row"><span class="config-key">Semester</span><span class="config-val">VII — Scheme 2022</span></div>
+        <div class="config-row"><span class="config-key">Academic Year</span><span class="config-val">2026–27</span></div>
+        <div class="config-row"><span class="config-key">Section &amp; Room</span><span class="config-val">A · Room A306</span></div>
+        <div class="config-row"><span class="config-key">Start Date</span><span class="config-val">July 20, 2026</span></div>
+        <div class="config-row"><span class="config-key">End Date</span><span class="config-val">December 20, 2026</span></div>
+        <div class="config-row"><span class="config-key">Target Attendance</span><span class="config-val highlight">87% per subject</span></div>
+      </div>
+      <div class="subjects-preview">
+        <p class="preview-title">6 Subjects Auto-loaded</p>
+        <div id="subject-chips" class="chips-wrap"></div>
+      </div>
+      <button class="btn-primary btn-block" onclick="AttendApp.completeOnboarding()">
+        🚀 Launch AttendAI
+      </button>
+      <button class="btn-ghost btn-block mt-sm" onclick="AttendApp.prevOnboardStep()">← Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     MAIN APP
+══════════════════════════════════════════════════════════════════ -->
+<div id="app" class="app-shell hidden">
+
+  <!-- ── SIDEBAR ──────────────────────────────────────────────── -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-top">
+      <div class="sidebar-brand">
+        <svg class="brand-logo" viewBox="0 0 40 40" fill="none">
+          <rect width="40" height="40" rx="12" fill="url(#lgrad3)"/>
+          <circle cx="20" cy="17" r="6.5" stroke="white" stroke-width="1.8" stroke-dasharray="3 1.5" opacity="0.85"/>
+          <path d="M13.5 22 Q20 29 26.5 22" stroke="white" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+          <circle cx="20" cy="17" r="2.5" fill="white"/>
+          <defs>
+            <linearGradient id="lgrad3" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#7C3AED"/><stop offset="1" stop-color="#06B6D4"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span class="brand-name">AttendAI</span>
+      </div>
+      <button class="sidebar-close-btn" id="sidebar-close">✕</button>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a class="nav-item active" href="#" data-page="dashboard" id="nav-dashboard">
+        <span class="nav-icon">🏠</span>
+        <span class="nav-label">Dashboard</span>
+        <span class="nav-indicator"></span>
+      </a>
+      <a class="nav-item" href="#" data-page="mark" id="nav-mark">
+        <span class="nav-icon">✅</span>
+        <span class="nav-label">Mark Attendance</span>
+        <span class="nav-indicator"></span>
+      </a>
+      <a class="nav-item" href="#" data-page="subjects" id="nav-subjects">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">Subjects</span>
+        <span class="nav-indicator"></span>
+      </a>
+      <a class="nav-item" href="#" data-page="analytics" id="nav-analytics">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Analytics</span>
+        <span class="nav-indicator"></span>
+      </a>
+      <a class="nav-item" href="#" data-page="timetable" id="nav-timetable">
+        <span class="nav-icon">📅</span>
+        <span class="nav-label">Timetable</span>
+        <span class="nav-indicator"></span>
+      </a>
+      <a class="nav-item" href="#" data-page="settings" id="nav-settings">
+        <span class="nav-icon">⚙️</span>
+        <span class="nav-label">Settings</span>
+        <span class="nav-indicator"></span>
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sem-widget">
+        <div class="sem-widget-top">
+          <span class="sem-label">Semester Progress</span>
+          <span class="sem-pct" id="sem-pct">0%</span>
+        </div>
+        <div class="sem-track"><div class="sem-fill" id="sem-fill"></div></div>
+        <div class="sem-dates">Jul 20 → Dec 20, 2026</div>
+      </div>
+      <div class="student-profile" id="student-profile">
+        <div class="student-avatar" id="student-avatar">S</div>
+        <div class="student-details">
+          <div class="student-name"  id="student-name-display">Student</div>
+          <div class="student-meta"  id="student-meta">Batch B1 · VII Sem</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
+  <!-- ── MAIN WRAPPER ─────────────────────────────────────────── -->
+  <div class="main-wrapper">
+
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-left">
+        <button class="hamburger-btn" id="hamburger-btn" aria-label="Toggle menu">
+          <span></span><span></span><span></span>
+        </button>
+        <div>
+          <h1 class="page-heading" id="page-heading">Dashboard</h1>
+          <p  class="page-sub"    id="page-sub">Loading…</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="header-date-chip" id="header-date-chip"></div>
+        <button class="header-btn" id="theme-btn" title="Toggle theme">🌙</button>
+        <div class="notif-wrap">
+          <button class="header-btn" id="notif-btn" title="AI Alerts">🔔</button>
+          <span class="notif-badge hidden" id="notif-badge">!</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Pages -->
+    <main class="page-area">
+
+      <!-- ────────────────────────────────── DASHBOARD ── -->
+      <section class="page active" id="page-dashboard">
+        <div class="dashboard-hero">
+          <div class="hero-text">
+            <h2 id="greeting-text">Good morning! 👋</h2>
+            <p  id="greeting-sub">Maintain 87% in all subjects</p>
+          </div>
+          <div class="hero-ring-wrap">
+            <div class="hero-ring">
+              <canvas id="overall-ring-chart" width="140" height="140"></canvas>
+              <div class="ring-center-text">
+                <div class="ring-pct"   id="overall-pct-text">--%</div>
+                <div class="ring-label">Overall</div>
+              </div>
+            </div>
+            <div class="hero-quick-stats">
+              <div class="qs-item">
+                <div class="qs-val"         id="qs-attended">0</div>
+                <div class="qs-lbl">Attended</div>
+              </div>
+              <div class="qs-item">
+                <div class="qs-val danger"   id="qs-absent">0</div>
+                <div class="qs-lbl">Absent</div>
+              </div>
+              <div class="qs-item">
+                <div class="qs-val muted"    id="qs-remaining">0</div>
+                <div class="qs-lbl">Ahead</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="ai-alert-banner" class="ai-banner hidden"></div>
+
+        <div class="section-header">
+          <h3 class="section-title">Subject Attendance</h3>
+          <button class="btn-sm" onclick="AttendApp.navigate('mark')">+ Mark Today</button>
+        </div>
+        <div class="subject-grid" id="subject-grid"></div>
+
+        <div class="section-header mt-lg">
+          <h3 class="section-title">Today's Schedule</h3>
+          <span class="section-meta" id="today-label"></span>
+        </div>
+        <div class="today-list" id="today-list"></div>
+      </section>
+
+      <!-- ───────────────────────────── MARK ATTENDANCE ── -->
+      <section class="page hidden" id="page-mark">
+        <div class="mark-header">
+          <button class="arrow-btn" onclick="AttendApp.changeDate(-1)" title="Previous day">‹</button>
+          <div class="mark-date-display">
+            <div class="mark-date-text" id="mark-date-text">Loading…</div>
+            <button class="btn-xs" onclick="AttendApp.goToToday()">Today</button>
+          </div>
+          <button class="arrow-btn" onclick="AttendApp.changeDate(1)" title="Next day">›</button>
+        </div>
+        <div id="mark-list" class="mark-list"></div>
+        <div class="bulk-bar">
+          <button class="btn-success bulk-btn" onclick="AttendApp.bulkMark('present')">✓ Mark All Present</button>
+          <button class="btn-danger  bulk-btn" onclick="AttendApp.bulkMark('absent')">✗ Mark All Absent</button>
+        </div>
+      </section>
+
+      <!-- ─────────────────────────────────── SUBJECTS ── -->
+      <section class="page hidden" id="page-subjects">
+        <div id="subjects-container" class="subjects-list"></div>
+      </section>
+
+      <!-- ─────────────────────────────────── ANALYTICS ── -->
+      <section class="page hidden" id="page-analytics">
+        <div class="analytics-grid">
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <h3>📈 Weekly Attendance Trend</h3>
+              <span class="chart-meta">Cumulative % per subject</span>
+            </div>
+            <div class="chart-wrap" style="height:280px">
+              <canvas id="trend-chart"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <h3>📊 Subject Comparison</h3>
+              <span class="chart-meta">Current semester · 87% target line shown</span>
+            </div>
+            <div class="chart-wrap" style="height:260px">
+              <canvas id="comparison-chart"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <div class="chart-card-header">
+              <h3>🗓 Attendance Calendar</h3>
+              <span class="chart-meta">Semester Jul–Dec 2026</span>
+            </div>
+            <div id="calendar-heatmap" class="calendar-heatmap"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────────────────────────────── TIMETABLE ── -->
+      <section class="page hidden" id="page-timetable">
+        <div id="timetable-container" class="tt-container"></div>
+      </section>
+
+      <!-- ──────────────────────────────────── SETTINGS ── -->
+      <section class="page hidden" id="page-settings">
+        <div class="settings-wrap">
+
+          <div class="settings-card">
+            <h3 class="settings-title">👤 Profile</h3>
+            <div class="form-group">
+              <label class="form-label">Full Name</label>
+              <input type="text" id="s-name" class="form-input" placeholder="Your name">
+            </div>
+            <div class="form-group">
+              <label class="form-label">USN / Roll Number</label>
+              <input type="text" id="s-usn" class="form-input" placeholder="USN">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Lab Batch</label>
+              <select id="s-batch" class="form-input">
+                <option value="B1">Batch B1 — DL&amp;RL Lab: Wed | SML Lab: Fri</option>
+                <option value="B2">Batch B2 — SML Lab: Wed | DL&amp;RL Lab: Fri</option>
+              </select>
+            </div>
+            <button class="btn-primary" onclick="AttendApp.saveProfile()">Save Profile</button>
+          </div>
+
+          <div class="settings-card">
+            <h3 class="settings-title">🎨 Appearance</h3>
+            <div class="toggle-row">
+              <div>
+                <div class="toggle-label">Dark Mode</div>
+                <div class="toggle-desc">Switch between dark and light theme</div>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="dark-toggle" checked>
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <h3 class="settings-title">🎯 Attendance Target</h3>
+            <div class="form-group">
+              <label class="form-label">Minimum Required (%)</label>
+              <input type="number" id="s-target" class="form-input" value="87" min="50" max="100">
+            </div>
+            <button class="btn-primary" onclick="AttendApp.saveTarget()">Update Target</button>
+          </div>
+
+          <div class="settings-card">
+            <h3 class="settings-title">🎊 Holidays</h3>
+            <div id="holiday-list" class="holiday-list"></div>
+            <div class="form-inline">
+              <input type="date" id="holiday-date" class="form-input">
+              <input type="text"  id="holiday-name" class="form-input" placeholder="Holiday name">
+              <button class="btn-secondary" onclick="AttendApp.addHoliday()">+ Add</button>
+            </div>
+          </div>
+
+          <div class="settings-card danger-zone">
+            <h3 class="settings-title">⚠️ Data Management</h3>
+            <p class="danger-desc">Export your attendance data or reset the app.</p>
+            <div class="danger-btns">
+              <button class="btn-secondary" onclick="AttendApp.exportCSV()">📥 Export CSV</button>
+              <button class="btn-danger"    onclick="AttendApp.resetData()">🗑️ Reset All Data</button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Nav (mobile) -->
+    <nav class="bottom-nav">
+      <a href="#" class="bnav-item active" data-page="dashboard">
+        <span class="bnav-icon">🏠</span><span class="bnav-lbl">Home</span>
+      </a>
+      <a href="#" class="bnav-item" data-page="mark">
+        <span class="bnav-icon">✅</span><span class="bnav-lbl">Mark</span>
+      </a>
+      <a href="#" class="bnav-item" data-page="subjects">
+        <span class="bnav-icon">📚</span><span class="bnav-lbl">Subjects</span>
+      </a>
+      <a href="#" class="bnav-item" data-page="analytics">
+        <span class="bnav-icon">📊</span><span class="bnav-lbl">Stats</span>
+      </a>
+      <a href="#" class="bnav-item" data-page="settings">
+        <span class="bnav-icon">⚙️</span><span class="bnav-lbl">Settings</span>
+      </a>
+    </nav>
+
+  </div><!-- /main-wrapper -->
+</div><!-- /app -->
+
+<!-- Notification Panel -->
+<div class="notif-panel hidden" id="notif-panel">
+  <div class="notif-panel-header">
+    <h3>🤖 AI Attendance Alerts</h3>
+    <button onclick="AttendApp.toggleNotifPanel(false)">✕</button>
+  </div>
+  <div class="notif-items" id="notif-items">
+    <div class="notif-item safe"><span class="ni-icon">✅</span><div><p>Loading alerts…</p></div></div>
+  </div>
+</div>
+<div class="notif-overlay hidden" id="notif-overlay" onclick="AttendApp.toggleNotifPanel(false)"></div>
+
+<!-- Toast Container -->
+<div id="toast-container" class="toast-container"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     SCRIPTS
+══════════════════════════════════════════════════════════════════ -->
+<!-- Chart.js (CDN — requires internet on first load) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+<!-- App scripts (order matters — dependencies first) -->
+<script src="js/utils.js"></script>
+<script src="js/db.js"></script>
+<script src="js/timetable.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>

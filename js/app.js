@@ -1,0 +1,844 @@
+/* ================================================================
+   AttendAI — Main Application Controller (js/app.js)
+================================================================ */
+'use strict';
+
+window.AttendApp = (function() {
+
+  /* ── STATE ─────────────────────────────────────────────────── */
+  let _state = {
+    profile:     null,   // { name, usn, batch }
+    target:      87,
+    theme:       'dark',
+    allRecords:  [],
+    holidays:    [],
+    currentPage: 'dashboard',
+    markDate:    new Date(),
+    analyses:    [],
+    initialized: false
+  };
+
+  /* ── INIT ───────────────────────────────────────────────────── */
+  async function init() {
+    try {
+      _setLoad('Opening database…', 15);
+      await AttendDB.init();
+
+      _setLoad('Loading profile…', 35);
+      _state.profile  = await AttendDB.getSetting('profile');
+      _state.target   = await AttendDB.getSetting('target', 87);
+      _state.theme    = await AttendDB.getSetting('theme', 'dark');
+
+      _setLoad('Loading attendance data…', 55);
+      _state.allRecords = await AttendDB.getAllAttendance();
+
+      _setLoad('Loading holidays…', 70);
+      _state.holidays = await AttendDB.getHolidays();
+      AttendTimetable.setHolidays([
+        ...AttendTimetable.DEFAULT_HOLIDAYS,
+        ..._state.holidays
+      ]);
+
+      _setLoad('Preparing AI engine…', 85);
+      if (_state.profile) AttendTimetable.setBatch(_state.profile.batch || 'B1');
+
+      _setLoad('Ready!', 100);
+      await _delay(450);
+
+      // Apply saved theme
+      _applyTheme(_state.theme, false);
+
+      // Fade out loading screen
+      const ls = document.getElementById('loading-screen');
+      ls.style.opacity = '0';
+      ls.style.pointerEvents = 'none';
+      setTimeout(() => { ls.style.display = 'none'; }, 400);
+
+      if (!_state.profile || !_state.profile.name) {
+        _showOnboarding();
+      } else {
+        _showApp();
+      }
+    } catch (err) {
+      _setLoad('Error: ' + err.message, 100);
+      console.error('[AttendAI] Init error:', err);
+    }
+  }
+
+  function _setLoad(text, pct) {
+    const s = document.getElementById('loading-status');
+    const f = document.getElementById('loading-fill');
+    if (s) s.textContent = text;
+    if (f) f.style.width = pct + '%';
+  }
+
+  /* ── ONBOARDING ─────────────────────────────────────────────── */
+  function _showOnboarding() {
+    const el = document.getElementById('onboarding');
+    if (el) el.classList.remove('hidden');
+    _renderSubjectChips();
+  }
+
+  function _renderSubjectChips() {
+    const el = document.getElementById('subject-chips');
+    if (!el) return;
+    el.innerHTML = AttendTimetable.SUBJECTS.map(s =>
+      `<span class="chip" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.shortName}</span>`
+    ).join('');
+  }
+
+  function nextOnboardStep() {
+    const name = document.getElementById('student-name').value.trim();
+    if (!name) { toast('Please enter your name', 'error'); return; }
+    document.getElementById('step-1').classList.add('hidden');
+    document.getElementById('step-2').classList.remove('hidden');
+    _renderSubjectChips();
+  }
+
+  function prevOnboardStep() {
+    document.getElementById('step-2').classList.add('hidden');
+    document.getElementById('step-1').classList.remove('hidden');
+  }
+
+  async function completeOnboarding() {
+    const name  = document.getElementById('student-name').value.trim();
+    const usn   = document.getElementById('student-usn').value.trim();
+    const batch = document.querySelector('input[name="batch"]:checked').value;
+    if (!name) { toast('Please enter your name', 'error'); return; }
+
+    const profile = { name, usn, batch };
+    await AttendDB.setSetting('profile', profile);
+    await AttendDB.setSetting('target', 87);
+    await AttendDB.setSetting('theme', 'dark');
+
+    _state.profile = profile;
+    _state.target  = 87;
+    AttendTimetable.setBatch(batch);
+
+    document.getElementById('onboarding').classList.add('hidden');
+    _showApp();
+  }
+
+  /* ── APP BOOTSTRAP ─────────────────────────────────────────── */
+  function _showApp() {
+    const app = document.getElementById('app');
+    app.classList.remove('hidden');
+    _setupEventListeners();
+    _updateSidebarStudent();
+    _updateSemesterProgress();
+    _updateHeaderDate();
+    navigate('dashboard');
+    _state.initialized = true;
+  }
+
+  function _setupEventListeners() {
+    // Sidebar nav + bottom nav
+    document.querySelectorAll('.nav-item[data-page], .bnav-item[data-page]').forEach(el => {
+      el.addEventListener('click', e => {
+        e.preventDefault();
+        navigate(el.dataset.page);
+      });
+    });
+
+    // Hamburger
+    document.getElementById('hamburger-btn').addEventListener('click', _openSidebar);
+
+    // Sidebar overlay + close btn
+    document.getElementById('sidebar-overlay').addEventListener('click', _closeSidebar);
+    document.getElementById('sidebar-close').addEventListener('click',   _closeSidebar);
+
+    // Theme toggle (header)
+    document.getElementById('theme-btn').addEventListener('click', _toggleTheme);
+
+    // Dark mode toggle in settings
+    document.getElementById('dark-toggle').addEventListener('change', e => {
+      _applyTheme(e.target.checked ? 'dark' : 'light', true);
+    });
+
+    // Notification panel
+    document.getElementById('notif-btn').addEventListener('click', () => toggleNotifPanel(true));
+  }
+
+  /* ── NAVIGATION ─────────────────────────────────────────────── */
+  function navigate(page) {
+    document.querySelectorAll('.page').forEach(p => {
+      p.classList.remove('active');
+      p.classList.add('hidden');
+    });
+    const target = document.getElementById('page-' + page);
+    if (target) { target.classList.remove('hidden'); target.classList.add('active'); }
+
+    document.querySelectorAll('.nav-item, .bnav-item').forEach(el => {
+      el.classList.toggle('active', el.dataset.page === page);
+    });
+
+    const titles = {
+      dashboard:'Dashboard', mark:'Mark Attendance', subjects:'Subjects',
+      analytics:'Analytics', timetable:'Timetable', settings:'Settings'
+    };
+    const subs = {
+      dashboard:'Track your academic progress',
+      mark:'Record daily class attendance',
+      subjects:'Subject-wise breakdown',
+      analytics:'Trends & insights',
+      timetable:'Semester VII schedule',
+      settings:'Preferences & data'
+    };
+    document.getElementById('page-heading').textContent = titles[page] || page;
+    document.getElementById('page-sub').textContent     = subs[page]  || '';
+
+    _closeSidebar();
+    _state.currentPage = page;
+
+    switch(page) {
+      case 'dashboard':  loadDashboard();  break;
+      case 'mark':       loadMarkPage();   break;
+      case 'subjects':   loadSubjects();   break;
+      case 'analytics':  loadAnalytics();  break;
+      case 'timetable':  loadTimetable();  break;
+      case 'settings':   loadSettings();   break;
+    }
+  }
+
+  /* ── SIDEBAR ────────────────────────────────────────────────── */
+  function _openSidebar()  {
+    document.getElementById('sidebar').classList.add('open');
+    document.getElementById('sidebar-overlay').classList.add('active');
+  }
+  function _closeSidebar() {
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-overlay').classList.remove('active');
+  }
+
+  /* ── THEME ──────────────────────────────────────────────────── */
+  function _toggleTheme() {
+    const newTheme = _state.theme === 'dark' ? 'light' : 'dark';
+    _applyTheme(newTheme, true);
+  }
+  function _applyTheme(theme, save = false) {
+    _state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('theme-btn').textContent = theme === 'dark' ? '🌙' : '☀️';
+    const tog = document.getElementById('dark-toggle');
+    if (tog) tog.checked = theme === 'dark';
+    AttendCharts.destroyAll();
+    if (save) AttendDB.setSetting('theme', theme);
+    // Re-render page charts after theme change
+    if (_state.initialized) {
+      if (_state.currentPage === 'analytics') loadAnalytics();
+    }
+  }
+
+  /* ── HEADER & SIDEBAR INFO ──────────────────────────────────── */
+  function _updateHeaderDate() {
+    const el = document.getElementById('header-date-chip');
+    if (el) el.textContent = AttendUtils.formatDate(new Date(), 'medium');
+  }
+  function _updateSidebarStudent() {
+    const p  = _state.profile || {};
+    const av = document.getElementById('student-avatar');
+    const nm = document.getElementById('student-name-display');
+    const mt = document.getElementById('student-meta');
+    const ltr = (p.name || 'S')[0].toUpperCase();
+    if (av) av.textContent = ltr;
+    if (nm) nm.textContent = p.name || 'Student';
+    if (mt) mt.textContent = `Batch ${p.batch || 'B1'} · Sem VII`;
+  }
+  function _updateSemesterProgress() {
+    const start = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
+    const end   = AttendUtils.strToDate(AttendTimetable.SEMESTER.end);
+    const now   = new Date();
+    const pct   = AttendUtils.clamp(((now - start) / (end - start)) * 100, 0, 100);
+    const fill  = document.getElementById('sem-fill');
+    const pctEl = document.getElementById('sem-pct');
+    if (fill)  fill.style.width = pct.toFixed(1) + '%';
+    if (pctEl) pctEl.textContent = pct.toFixed(0) + '%';
+  }
+
+  /* ── DASHBOARD ──────────────────────────────────────────────── */
+  async function loadDashboard() {
+    _state.allRecords = await AttendDB.getAllAttendance();
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+
+    // Greeting
+    const p = _state.profile || {};
+    document.getElementById('page-heading').textContent = `Hi, ${p.name || 'Student'}! 👋`;
+    document.getElementById('page-sub').textContent     = AttendUtils.getGreeting();
+
+    // Overall stats
+    const overall = AttendAI.getOverallStats(_state.analyses);
+    document.getElementById('qs-attended').textContent  = overall.totalAttended;
+    document.getElementById('qs-absent').textContent    = overall.totalAbsent;
+    document.getElementById('qs-remaining').textContent = overall.totalFuture;
+
+    // Ring chart
+    AttendCharts.drawRingChart(
+      'overall-ring-chart',
+      overall.overallPct,
+      _state.target
+    );
+    document.getElementById('overall-pct-text').textContent = AttendUtils.fmtPct(overall.overallPct);
+
+    // AI Alert banner
+    _renderAlertBanner(_state.analyses);
+
+    // Subject cards
+    _renderSubjectCards(_state.analyses);
+
+    // Today's schedule
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayStr  = AttendUtils.dateToStr(today);
+    const sessions  = AttendTimetable.getSessionsForDate(today);
+    const dayRecs   = _state.allRecords.filter(r => r.date === todayStr);
+
+    document.getElementById('today-label').textContent = AttendUtils.formatDate(today, 'full');
+    _renderTodayList(sessions, dayRecs, todayStr);
+  }
+
+  function _renderAlertBanner(analyses) {
+    const banner    = document.getElementById('ai-alert-banner');
+    const criticals = analyses.filter(a => a.alertLevel === 'critical');
+    const warnings  = analyses.filter(a => a.alertLevel === 'warning');
+
+    if (criticals.length > 0) {
+      const names = criticals.map(a => AttendTimetable.getSubject(a.subjectId)?.shortName).join(', ');
+      banner.className = 'ai-banner critical';
+      banner.innerHTML = `<div class="banner-icon">🚨</div>
+        <div class="banner-content">
+          <strong>CRITICAL — Attend every class!</strong>
+          <p>${names}: You cannot miss any more classes this semester.</p>
+        </div>`;
+      banner.classList.remove('hidden');
+    } else if (warnings.length > 0) {
+      const names = warnings.map(a => AttendTimetable.getSubject(a.subjectId)?.shortName).join(', ');
+      banner.className = 'ai-banner warning';
+      banner.innerHTML = `<div class="banner-icon">⚠️</div>
+        <div class="banner-content">
+          <strong>Warning — Attendance dropping!</strong>
+          <p>${names}: Very few missed classes allowed. Stay focused.</p>
+        </div>`;
+      banner.classList.remove('hidden');
+    } else if (analyses.length > 0) {
+      banner.className = 'ai-banner safe';
+      banner.innerHTML = `<div class="banner-icon">✅</div>
+        <div class="banner-content">
+          <strong>All subjects on track!</strong>
+          <p>Keep it up — you are maintaining ${_state.target}%+ in all subjects.</p>
+        </div>`;
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
+  function _renderSubjectCards(analyses) {
+    const grid = document.getElementById('subject-grid');
+    if (!grid) return;
+
+    grid.innerHTML = analyses.map(analysis => {
+      const sub = AttendTimetable.getSubject(analysis.subjectId);
+      if (!sub) return '';
+      const pct    = analysis.currentPct;
+      const pctVal = pct !== null ? pct : 0;
+      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
+      const alertIcon = analysis.alertLevel === 'critical' ? '🚨'
+                      : analysis.alertLevel === 'warning'  ? '⚠️' : '✅';
+      let statusHtml = '';
+      if (analysis.alertLevel === 'critical') {
+        statusHtml = `<span class="status-critical">🚨 Must attend all!</span>`;
+      } else if (analysis.alertLevel === 'warning') {
+        statusHtml = `<span class="status-warning">⚠️ ${analysis.safeMisses} miss${analysis.safeMisses!==1?'es':''} left</span>`;
+      } else {
+        statusHtml = `<span class="status-safe">✅ ${analysis.safeMisses} safe miss${analysis.safeMisses!==1?'es':''}</span>`;
+      }
+
+      const barWidth = Math.min(100, pctVal).toFixed(1);
+      const targetLeft = Math.min(99, _state.target);
+
+      return `<div class="subject-card" style="--subject-color:${sub.color}">
+        <div class="sc-header">
+          <span class="sc-code" style="background:${sub.color}22;color:${sub.color}">${sub.code}</span>
+          <span class="sc-alert">${alertIcon}</span>
+        </div>
+        <div class="sc-name">${sub.name}</div>
+        <div class="sc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+        <div class="sc-bar">
+          <div class="sc-bar-fill" style="width:${barWidth}%;background:${color}"></div>
+          <div class="sc-bar-target" style="left:${targetLeft}%"></div>
+        </div>
+        <div class="sc-stats">
+          <span>${analysis.effectiveAttended}/${analysis.pastTotal} classes</span>
+          ${statusHtml}
+        </div>
+        <div class="sc-footer">
+          <span class="sc-faculty">👨‍🏫 ${sub.faculty}</span>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function _renderTodayList(sessions, dayRecs, dateStr) {
+    const el = document.getElementById('today-list');
+    if (!el) return;
+
+    if (sessions.length === 0) {
+      el.innerHTML = `<div class="no-classes">🎉 No classes today — rest and recharge!</div>`;
+      return;
+    }
+
+    el.innerHTML = sessions.map(s => {
+      const sub = AttendTimetable.getSubject(s.subjectId);
+      if (!sub) return '';
+      const rec = dayRecs.find(r => r.sessionKey === s.key);
+      const status = rec ? rec.status : null;
+
+      const isP = status === 'present', isA = status === 'absent',
+            isM = status === 'medical', isD = status === 'duty';
+
+      return `<div class="today-class">
+        <div class="tc-time-col">
+          <div class="tc-time">${s.start}</div>
+          <div class="tc-type-badge tc-type-${s.type}">${s.type === 'T' ? 'Theory' : s.type === 'L' ? 'Lab' : 'Project'}</div>
+        </div>
+        <div class="tc-dot" style="background:${sub.color}"></div>
+        <div class="tc-info">
+          <span class="tc-subject">${sub.shortName}</span>
+          <span class="tc-full">${sub.name}</span>
+        </div>
+        <div class="tc-quick-mark">
+          <button class="qm-btn ${isP?'p-active':''}" title="Present"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','present')">✓</button>
+          <button class="qm-btn ${isA?'a-active':''}" title="Absent"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','absent')">✗</button>
+          <button class="qm-btn ${isM?'m-active':''}" title="Medical"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','medical')">🏥</button>
+          <button class="qm-btn ${isD?'d-active':''}" title="Duty Leave"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','duty')">📋</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function quickMark(dateStr, subjectId, sessionKey, status) {
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    _state.allRecords = await AttendDB.getAllAttendance();
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayStr = AttendUtils.dateToStr(today);
+    if (dateStr === todayStr) {
+      const sessions = AttendTimetable.getSessionsForDate(today);
+      const dayRecs  = _state.allRecords.filter(r => r.date === todayStr);
+      _renderTodayList(sessions, dayRecs, todayStr);
+    }
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    const statusLabels = { present:'✅ Present', absent:'❌ Absent', medical:'🏥 Medical', duty:'📋 Duty' };
+    toast(statusLabels[status] || 'Marked', 'success');
+  }
+
+  /* ── MARK ATTENDANCE PAGE ───────────────────────────────────── */
+  function loadMarkPage() {
+    _state.markDate.setHours(0,0,0,0);
+    _renderMarkPage();
+  }
+
+  async function _renderMarkPage() {
+    const date    = _state.markDate;
+    const dateStr = AttendUtils.dateToStr(date);
+    document.getElementById('mark-date-text').textContent = AttendUtils.formatDate(date, 'full');
+
+    const sessions = AttendTimetable.getSessionsForDate(date);
+    const dayRecs  = _state.allRecords.filter(r => r.date === dateStr);
+    const el       = document.getElementById('mark-list');
+    if (!el) return;
+
+    if (sessions.length === 0) {
+      const msg = AttendTimetable.isHoliday(dateStr)
+        ? '🎊 Holiday! No classes.'
+        : date.getDay() === 0 || date.getDay() === 6
+          ? '📅 Weekend — no classes.'
+          : '🎉 No classes on this day!';
+      el.innerHTML = `<div class="empty-state"><p>${msg}</p></div>`;
+      return;
+    }
+
+    el.innerHTML = sessions.map(s => {
+      const sub  = AttendTimetable.getSubject(s.subjectId);
+      if (!sub) return '';
+      const rec  = dayRecs.find(r => r.sessionKey === s.key);
+      const status = rec ? rec.status : null;
+      const safeKey = s.key.replace(/[^a-zA-Z0-9]/g, '_');
+      const activeClass = st => status === st ? 'active' : '';
+
+      return `<div class="mark-item" id="mi_${safeKey}">
+        <div class="mi-color" style="background:${sub.color}"></div>
+        <div class="mi-info">
+          <div class="mi-time">${s.start} – ${s.end}</div>
+          <div class="mi-subject">${sub.name}</div>
+          <div class="mi-code">${sub.code} · ${s.type === 'T' ? 'Theory' : s.type === 'L' ? 'Lab' : 'Project'}</div>
+        </div>
+        <div class="mi-buttons">
+          <button class="mark-btn present ${activeClass('present')}"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','present')">P</button>
+          <button class="mark-btn absent ${activeClass('absent')}"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','absent')">A</button>
+          <button class="mark-btn medical ${activeClass('medical')}"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','medical')">M</button>
+          <button class="mark-btn duty ${activeClass('duty')}"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','duty')">D</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  async function markSession(dateStr, subjectId, sessionKey, status) {
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    _state.allRecords = await AttendDB.getAllAttendance();
+    await _renderMarkPage();
+  }
+
+  async function bulkMark(status) {
+    const dateStr  = AttendUtils.dateToStr(_state.markDate);
+    const sessions = AttendTimetable.getSessionsForDate(_state.markDate);
+    for (const s of sessions) {
+      await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status);
+    }
+    _state.allRecords = await AttendDB.getAllAttendance();
+    await _renderMarkPage();
+    toast(status === 'present' ? '✅ All marked Present!' : '❌ All marked Absent', status === 'present' ? 'success' : 'warning');
+  }
+
+  function changeDate(delta) {
+    _state.markDate = AttendUtils.addDays(_state.markDate, delta);
+    _renderMarkPage();
+  }
+
+  function goToToday() {
+    _state.markDate = new Date(); _state.markDate.setHours(0,0,0,0);
+    _renderMarkPage();
+  }
+
+  /* ── SUBJECTS PAGE ──────────────────────────────────────────── */
+  async function loadSubjects() {
+    _state.allRecords = await AttendDB.getAllAttendance();
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+
+    const el = document.getElementById('subjects-container');
+    if (!el) return;
+
+    el.innerHTML = AttendTimetable.SUBJECTS.map(sub => {
+      const a     = _state.analyses.find(x => x.subjectId === sub.id);
+      if (!a) return '';
+      const pct   = a.currentPct;
+      const pctVal = pct !== null ? pct : 0;
+      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
+      const insight = AttendAI.getInsightText(a, _state.target);
+      const barW    = Math.min(100, pctVal).toFixed(1);
+
+      return `<div class="subject-detail-card" style="border-left:4px solid ${sub.color}">
+        <div class="sdc-header">
+          <div>
+            <span class="sdc-code" style="color:${sub.color}">${sub.code}</span>
+            <div class="sdc-name">${sub.name}</div>
+            <span class="sdc-type">${sub.type} · ${sub.credits} Credits · L:T:P ${sub.ltp}</span>
+          </div>
+          <div class="sdc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+        </div>
+        <div class="sdc-progress">
+          <div class="sdc-bar">
+            <div class="sdc-fill" style="width:${barW}%;background:linear-gradient(90deg,${sub.color},${color})"></div>
+            <div class="sdc-target" style="left:${_state.target}%"></div>
+          </div>
+        </div>
+        <div class="sdc-grid">
+          <div class="sdc-stat">
+            <span class="sdc-stat-val" style="color:var(--success)">${a.effectiveAttended}</span>
+            <span class="sdc-stat-lbl">Attended</span>
+          </div>
+          <div class="sdc-stat">
+            <span class="sdc-stat-val" style="color:var(--danger)">${a.rawAbsent}</span>
+            <span class="sdc-stat-lbl">Absent</span>
+          </div>
+          <div class="sdc-stat">
+            <span class="sdc-stat-val" style="color:var(--warning)">${a.rawMedical + a.rawDuty}</span>
+            <span class="sdc-stat-lbl">Leave</span>
+          </div>
+          <div class="sdc-stat">
+            <span class="sdc-stat-val">${a.pastTotal}</span>
+            <span class="sdc-stat-lbl">Scheduled</span>
+          </div>
+        </div>
+        <div class="sdc-insight ${insight.cls}">
+          <span class="sdc-insight-icon">${insight.icon}</span>
+          <span>${insight.text}</span>
+        </div>
+        <div class="sdc-footer">
+          <div class="sdc-faculty">👨‍🏫 ${sub.faculty}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  /* ── ANALYTICS ──────────────────────────────────────────────── */
+  async function loadAnalytics() {
+    _state.allRecords = await AttendDB.getAllAttendance();
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+
+    // Small delay to ensure canvas is in DOM
+    await _delay(50);
+    AttendCharts.drawTrendChart('trend-chart',      _state.allRecords, _state.target);
+    AttendCharts.drawComparisonChart('comparison-chart', _state.analyses, _state.target);
+    AttendCharts.drawCalendarHeatmap('calendar-heatmap', _state.allRecords, _state.target);
+  }
+
+  /* ── TIMETABLE PAGE ─────────────────────────────────────────── */
+  function loadTimetable() {
+    const el = document.getElementById('timetable-container');
+    if (!el) return;
+
+    const batch    = _state.profile ? _state.profile.batch : 'B1';
+    const dayNums  = [1,2,3,4,5];
+    const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
+
+    let html = `<div class="tt-legend">
+      <h3>📅 Semester VII Timetable — Section A · Batch ${batch}</h3>
+      <div class="tt-subj-chips">
+        ${AttendTimetable.SUBJECTS.map(s =>
+          `<span class="chip" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.code}: ${s.shortName}</span>`
+        ).join('')}
+      </div>
+    </div>
+    <div class="tt-days-grid">`;
+
+    dayNums.forEach((dn, i) => {
+      const dummy    = new Date(2026, 6, 20 + i); // Jul 20 = Mon
+      const sessions = AttendTimetable.getSessionsForDate(dummy);
+
+      const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)' };
+      const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B' };
+
+      html += `<div class="tt-day-card">
+        <div class="tt-day-header">
+          <span class="tt-day-name">${dayNames[i]}</span>
+          <span class="tt-class-count">${sessions.length} class${sessions.length!==1?'es':''}</span>
+        </div>
+        <div class="tt-sessions">`;
+
+      if (sessions.length === 0) {
+        html += '<div style="padding:12px;color:var(--t3);font-size:0.85rem">No classes</div>';
+      } else {
+        sessions.forEach(s => {
+          const sub = AttendTimetable.getSubject(s.subjectId);
+          if (!sub) return;
+          const typeLabel = AttendTimetable.SESSION_TYPE_LABELS[s.type];
+          const batchNote = s.batch ? ` (${s.batch})` : '';
+          html += `<div class="tt-session" style="border-left-color:${sub.color};background:${typeColors[s.type]}">
+            <div class="tt-session-time">${s.start} – ${s.end}</div>
+            <div class="tt-session-info">
+              <div class="tt-session-subj">${sub.name}</div>
+              <div class="tt-session-detail">${sub.code}${batchNote}</div>
+            </div>
+            <span class="tt-session-type" style="background:${typeBorderColors[s.type]}33;color:${typeBorderColors[s.type]}">${typeLabel}</span>
+          </div>`;
+        });
+      }
+
+      html += '</div></div>'; // close tt-sessions and tt-day-card
+    });
+
+    html += '</div>'; // close tt-days-grid
+    el.innerHTML = html;
+  }
+
+  /* ── SETTINGS PAGE ──────────────────────────────────────────── */
+  async function loadSettings() {
+    const p      = _state.profile || {};
+    const target = _state.target;
+    const theme  = _state.theme;
+
+    const si = document.getElementById('s-name');  if (si) si.value = p.name || '';
+    const su = document.getElementById('s-usn');   if (su) su.value = p.usn  || '';
+    const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || 'B1';
+    const st = document.getElementById('s-target');if (st) st.value = target;
+    const dt = document.getElementById('dark-toggle'); if (dt) dt.checked = theme === 'dark';
+
+    // Load holidays
+    _state.holidays = await AttendDB.getHolidays();
+    _renderHolidayList();
+  }
+
+  function _renderHolidayList() {
+    const el = document.getElementById('holiday-list');
+    if (!el) return;
+    const all = [...AttendTimetable.DEFAULT_HOLIDAYS, ..._state.holidays];
+    // Deduplicate
+    const seen = new Set();
+    const unique = all.filter(h => { if (seen.has(h.date)) return false; seen.add(h.date); return true; });
+    if (unique.length === 0) { el.innerHTML = '<p style="color:var(--t3);font-size:0.85rem">No holidays added yet.</p>'; return; }
+    el.innerHTML = unique.map(h => {
+      const d = AttendUtils.strToDate(h.date);
+      const isDefault = AttendTimetable.DEFAULT_HOLIDAYS.some(x => x.date === h.date);
+      return `<div class="holiday-item">
+        <div class="holiday-item-left">
+          <span class="holiday-date">${AttendUtils.formatDate(d,'day-month')}</span>
+          <span class="holiday-name">${h.name}</span>
+        </div>
+        ${!isDefault ? `<button class="holiday-del" onclick="AttendApp.removeHoliday('${h.date}')" title="Remove">✕</button>` : '<span style="color:var(--t3);font-size:0.72rem">Built-in</span>'}
+      </div>`;
+    }).join('');
+  }
+
+  async function saveProfile() {
+    const name  = document.getElementById('s-name').value.trim();
+    const usn   = document.getElementById('s-usn').value.trim();
+    const batch = document.getElementById('s-batch').value;
+    if (!name) { toast('Name cannot be empty', 'error'); return; }
+    const profile = { name, usn, batch };
+    await AttendDB.setSetting('profile', profile);
+    _state.profile = profile;
+    AttendTimetable.setBatch(batch);
+    _updateSidebarStudent();
+    toast('✅ Profile saved!', 'success');
+  }
+
+  async function saveTarget() {
+    const t = parseInt(document.getElementById('s-target').value, 10);
+    if (isNaN(t) || t < 0 || t > 100) { toast('Enter a valid percentage (0–100)', 'error'); return; }
+    _state.target = t;
+    await AttendDB.setSetting('target', t);
+    toast('🎯 Target updated to ' + t + '%', 'success');
+  }
+
+  async function addHoliday() {
+    const dateStr = document.getElementById('holiday-date').value;
+    const name    = document.getElementById('holiday-name').value.trim();
+    if (!dateStr) { toast('Select a date', 'error'); return; }
+    if (!name)    { toast('Enter holiday name', 'error'); return; }
+    await AttendDB.addHoliday(dateStr, name);
+    _state.holidays = await AttendDB.getHolidays();
+    AttendTimetable.setHolidays([...AttendTimetable.DEFAULT_HOLIDAYS, ..._state.holidays]);
+    _renderHolidayList();
+    document.getElementById('holiday-date').value = '';
+    document.getElementById('holiday-name').value = '';
+    toast('🎊 Holiday added!', 'success');
+  }
+
+  async function removeHoliday(dateStr) {
+    await AttendDB.removeHoliday(dateStr);
+    _state.holidays = await AttendDB.getHolidays();
+    AttendTimetable.setHolidays([...AttendTimetable.DEFAULT_HOLIDAYS, ..._state.holidays]);
+    _renderHolidayList();
+    toast('Holiday removed', 'info');
+  }
+
+  async function exportCSV() {
+    _state.allRecords = await AttendDB.getAllAttendance();
+    let csv = 'Date,Subject Code,Subject Name,Session Key,Session Type,Status\n';
+    _state.allRecords.forEach(r => {
+      const sub = AttendTimetable.getSubject(r.subjectId);
+      const parts = r.sessionKey ? r.sessionKey.split('_') : [];
+      const sType = parts[parts.length - 1] || '';
+      csv += `${r.date},${r.subjectId},"${sub ? sub.name : r.subjectId}",${r.sessionKey},${sType},${r.status}\n`;
+    });
+    const blob = new Blob([csv], { type:'text/csv' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = `attendance_SemVII_${AttendUtils.dateToStr(new Date())}.csv`;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url);
+    toast('📥 Exported successfully!', 'success');
+  }
+
+  async function resetData() {
+    if (!confirm('⚠️ This will DELETE all your attendance records.\n\nAre you absolutely sure?')) return;
+    if (!confirm('Last chance! All data will be lost permanently.')) return;
+    await AttendDB.clearAll();
+    toast('Data cleared. Reloading…', 'warning');
+    setTimeout(() => location.reload(), 1200);
+  }
+
+  /* ── NOTIFICATIONS ──────────────────────────────────────────── */
+  function toggleNotifPanel(open) {
+    const panel    = document.getElementById('notif-panel');
+    const overlay  = document.getElementById('notif-overlay');
+    const shouldOpen = open !== undefined ? open : panel.classList.contains('hidden');
+    panel.classList.toggle('hidden', !shouldOpen);
+    overlay.classList.toggle('hidden', !shouldOpen);
+    if (shouldOpen) _updateNotifPanel();
+  }
+
+  function _updateNotifPanel() {
+    const el = document.getElementById('notif-items');
+    if (!el) return;
+
+    const alerts = AttendAI.buildAlertMessages(_state.analyses, _state.target);
+
+    if (alerts.length === 0) {
+      el.innerHTML = `<div class="notif-item safe">
+        <span class="ni-icon">✅</span>
+        <div><strong>All good!</strong><p>All subjects are on track for ${_state.target}%+</p></div>
+      </div>`;
+    } else {
+      el.innerHTML = alerts.map(a => `
+        <div class="notif-item ${a.level}">
+          <span class="ni-icon">${a.icon}</span>
+          <div>
+            <strong>${a.subjectCode} — ${a.subjectName}</strong>
+            <p>${a.message}</p>
+          </div>
+        </div>`).join('');
+    }
+
+    const badge = document.getElementById('notif-badge');
+    if (badge) badge.classList.toggle('hidden', alerts.length === 0);
+  }
+
+  /* ── TOAST ──────────────────────────────────────────────────── */
+  function toast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = `toast toast-${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    requestAnimationFrame(() => { requestAnimationFrame(() => el.classList.add('show')); });
+    setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 350);
+    }, 3000);
+  }
+
+  /* ── HELPERS ────────────────────────────────────────────────── */
+  function _delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  /* ── PUBLIC API ─────────────────────────────────────────────── */
+  return {
+    init,
+    navigate,
+    nextOnboardStep,
+    prevOnboardStep,
+    completeOnboarding,
+    loadDashboard,
+    loadMarkPage,
+    loadSubjects,
+    loadAnalytics,
+    loadTimetable,
+    loadSettings,
+    quickMark,
+    markSession,
+    bulkMark,
+    changeDate,
+    goToToday,
+    saveProfile,
+    saveTarget,
+    addHoliday,
+    removeHoliday,
+    exportCSV,
+    resetData,
+    toggleNotifPanel,
+    toast
+  };
+})();
+
+/* ── BOOT ───────────────────────────────────────────────────────── */
+document.addEventListener('DOMContentLoaded', () => AttendApp.init());
