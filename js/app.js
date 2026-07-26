@@ -7,15 +7,17 @@ window.AttendApp = (function() {
 
   /* ── STATE ─────────────────────────────────────────────────── */
   let _state = {
-    profile:     null,   // { name, usn, batch }
-    target:      87,
-    theme:       'dark',
-    allRecords:  [],
-    holidays:    [],
-    currentPage: 'dashboard',
-    markDate:    new Date(),
-    analyses:    [],
-    initialized: false
+    profile:          null,   // { name, usn, batch }
+    target:           87,
+    theme:            'dark',
+    allRecords:       [],
+    holidays:         [],
+    currentPage:      'dashboard',
+    markDate:         new Date(),
+    analyses:         [],
+    initialized:      false,
+    overrideSessions: [],     // working copy inside the edit-day modal
+    overrideDate:     null    // date string being edited in modal
   };
 
   /* ── INIT ───────────────────────────────────────────────────── */
@@ -448,17 +450,24 @@ window.AttendApp = (function() {
     const dateStr = AttendUtils.dateToStr(date);
     document.getElementById('mark-date-text').textContent = AttendUtils.formatDate(date, 'full');
 
-    const sessions = AttendTimetable.getSessionsForDate(date);
-    const dayRecs  = _state.allRecords.filter(r => r.date === dateStr);
-    const el       = document.getElementById('mark-list');
+    // Check for daily schedule override first
+    const override    = await AttendDB.getOverride(dateStr);
+    const hasOverride = Array.isArray(override) && override.length > 0;
+    const sessions    = hasOverride ? override : AttendTimetable.getSessionsForDate(date);
+    const dayRecs     = _state.allRecords.filter(r => r.date === dateStr);
+    const el          = document.getElementById('mark-list');
     if (!el) return;
+
+    // Show/hide the override indicator badge
+    const badge = document.getElementById('override-badge');
+    if (badge) badge.classList.toggle('hidden', !hasOverride);
 
     if (sessions.length === 0) {
       const msg = AttendTimetable.isHoliday(dateStr)
         ? '🎊 Holiday! No classes.'
         : date.getDay() === 0 || date.getDay() === 6
           ? '📅 Weekend — no classes.'
-          : '🎉 No classes on this day!';
+          : '🎉 No classes scheduled. Tap ✏️ Edit Classes to add sessions.';
       el.innerHTML = `<div class="empty-state"><p>${msg}</p></div>`;
       return;
     }
@@ -500,7 +509,11 @@ window.AttendApp = (function() {
 
   async function bulkMark(status) {
     const dateStr  = AttendUtils.dateToStr(_state.markDate);
-    const sessions = AttendTimetable.getSessionsForDate(_state.markDate);
+    // Use override sessions if active, otherwise fall back to timetable
+    const override  = await AttendDB.getOverride(dateStr);
+    const sessions  = (Array.isArray(override) && override.length > 0)
+      ? override
+      : AttendTimetable.getSessionsForDate(_state.markDate);
     for (const s of sessions) {
       await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status);
     }
@@ -808,6 +821,126 @@ window.AttendApp = (function() {
     }, 3000);
   }
 
+  /* ── DAILY SCHEDULE OVERRIDE MODAL ─────────────────────────── */
+
+  /** Open the edit-day modal for the given date string */
+  async function openOverrideModal() {
+    const dateStr = AttendUtils.dateToStr(_state.markDate);
+    _state.overrideDate = dateStr;
+
+    // Load existing override or fall back to timetable sessions
+    const saved    = await AttendDB.getOverride(dateStr);
+    const base     = (Array.isArray(saved) && saved.length > 0)
+      ? saved
+      : AttendTimetable.getSessionsForDate(_state.markDate);
+
+    // Deep-clone so we don't mutate timetable objects
+    _state.overrideSessions = base.map(s => ({ ...s }));
+
+    // Populate subject dropdown
+    const sel = document.getElementById('ov-subject');
+    if (sel) {
+      sel.innerHTML = AttendTimetable.SUBJECTS.map(sub =>
+        `<option value="${sub.id}">${sub.code} — ${sub.shortName}</option>`
+      ).join('');
+    }
+
+    document.getElementById('ov-modal-date').textContent =
+      AttendUtils.formatDate(_state.markDate, 'full');
+    _renderOverrideList();
+
+    document.getElementById('override-modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeOverrideModal() {
+    document.getElementById('override-modal').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  /** Re-render the session list inside the modal */
+  function _renderOverrideList() {
+    const el = document.getElementById('ov-session-list');
+    if (!el) return;
+
+    if (_state.overrideSessions.length === 0) {
+      el.innerHTML = '<p class="ov-empty">No sessions added yet.</p>';
+      return;
+    }
+
+    el.innerHTML = _state.overrideSessions.map((s, idx) => {
+      const sub  = AttendTimetable.getSubject(s.subjectId);
+      const name = sub ? sub.shortName : s.subjectId;
+      const typeLabel = AttendTimetable.SESSION_TYPE_LABELS[s.type] || s.type;
+      const color = sub ? sub.color : 'var(--primary)';
+      return `<div class="ov-session-row">
+        <div class="ov-session-dot" style="background:${color}"></div>
+        <div class="ov-session-info">
+          <strong>${name}</strong>
+          <span>${s.start} – ${s.end} &middot; ${typeLabel}</span>
+        </div>
+        <button class="ov-del-btn" onclick="AttendApp.removeOverrideRow(${idx})" title="Remove">✕</button>
+      </div>`;
+    }).join('');
+  }
+
+  /** Add a session row from the form inputs inside the modal */
+  function addOverrideRow() {
+    const subjectId = document.getElementById('ov-subject').value;
+    const start     = document.getElementById('ov-start').value;
+    const end       = document.getElementById('ov-end').value;
+    const type      = document.getElementById('ov-type').value;
+
+    if (!subjectId || !start || !end) {
+      toast('Fill in subject, start time and end time', 'error');
+      return;
+    }
+    if (start >= end) {
+      toast('End time must be after start time', 'error');
+      return;
+    }
+
+    const key = `${subjectId}_${start}`;
+    _state.overrideSessions.push({ subjectId, start, end, type, batch: null, key });
+    // Sort by start time
+    _state.overrideSessions.sort((a, b) => a.start.localeCompare(b.start));
+    _renderOverrideList();
+  }
+
+  /** Remove a session row by index */
+  function removeOverrideRow(idx) {
+    _state.overrideSessions.splice(idx, 1);
+    _renderOverrideList();
+  }
+
+  /** Save the custom session list to DB */
+  async function saveOverride() {
+    const dateStr = _state.overrideDate;
+    if (!dateStr) return;
+
+    if (_state.overrideSessions.length === 0) {
+      // Treat empty as clearing the override
+      await AttendDB.clearOverride(dateStr);
+      toast('Schedule cleared — using timetable', 'info');
+    } else {
+      await AttendDB.setOverride(dateStr, _state.overrideSessions);
+      toast(`✅ ${_state.overrideSessions.length} session${_state.overrideSessions.length !== 1 ? 's' : ''} saved for this day`, 'success');
+    }
+
+    closeOverrideModal();
+    await _renderMarkPage();
+  }
+
+  /** Revert to the standard timetable for this date */
+  async function resetToTimetable() {
+    if (!confirm('Remove custom schedule and revert to timetable for this day?')) return;
+    const dateStr = _state.overrideDate;
+    await AttendDB.clearOverride(dateStr);
+    toast('↩️ Reverted to timetable', 'info');
+    closeOverrideModal();
+    await _renderMarkPage();
+  }
+
   /* ── HELPERS ────────────────────────────────────────────────── */
   function _delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -836,7 +969,14 @@ window.AttendApp = (function() {
     exportCSV,
     resetData,
     toggleNotifPanel,
-    toast
+    toast,
+    // Override modal
+    openOverrideModal,
+    closeOverrideModal,
+    addOverrideRow,
+    removeOverrideRow,
+    saveOverride,
+    resetToTimetable
   };
 })();
 

@@ -184,12 +184,38 @@ window.AttendDB = (function() {
     });
   }
 
+  /* --- DAILY SCHEDULE OVERRIDES -------------------------------- */
+  /**
+   * Get the custom session list for a date, or null if none saved.
+   * Sessions are stored in the settings store under key 'override_YYYY-MM-DD'.
+   */
+  async function getOverride(dateStr) {
+    return getSetting('override_' + dateStr, null);
+  }
+
+  /** Save a custom session list for a date */
+  async function setOverride(dateStr, sessions) {
+    return setSetting('override_' + dateStr, sessions);
+  }
+
+  /** Remove the custom session list for a date (revert to timetable) */
+  async function clearOverride(dateStr) {
+    return new Promise((resolve, reject) => {
+      const tx    = _tx('settings', 'readwrite');
+      const store = tx.objectStore('settings');
+      const req   = store.delete('override_' + dateStr);
+      req.onsuccess = () => resolve();
+      req.onerror   = () => reject(req.error);
+    });
+  }
+
   /* --- PUBLIC API ---------------------------------------------- */
   return {
     init, getSetting, setSetting,
     getAllAttendance, getAttendanceByDate, getAttendanceBySubject,
     upsertAttendance, deleteAttendance,
     getHolidays, addHoliday, removeHoliday,
-    clearAttendance, clearAll
+    clearAttendance, clearAll,
+    getOverride, setOverride, clearOverride
   };
 })();

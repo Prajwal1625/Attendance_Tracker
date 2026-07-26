@@ -289,6 +289,14 @@
           </div>
           <button class="arrow-btn" onclick="AttendApp.changeDate(1)" title="Next day">›</button>
         </div>
+        <!-- Edit Classes button + override indicator -->
+        <div class="mark-edit-row">
+          <button class="btn-edit-day" id="edit-day-btn" onclick="AttendApp.openOverrideModal()">
+            ✏️ Edit Classes
+          </button>
+          <span class="override-badge hidden" id="override-badge">⚡ Custom Schedule</span>
+        </div>
+
         <div id="mark-list" class="mark-list"></div>
         <div class="bulk-bar">
           <button class="btn-success bulk-btn" onclick="AttendApp.bulkMark('present')">✓ Mark All Present</button>
@@ -444,6 +452,74 @@
 
 <!-- Toast Container -->
 <div id="toast-container" class="toast-container"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     EDIT DAY SCHEDULE MODAL
+══════════════════════════════════════════════════════════════════ -->
+<div id="override-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+
+    <!-- Header -->
+    <div class="modal-header">
+      <h3>✏️ Edit Today's Classes</h3>
+      <button class="modal-close-btn" onclick="AttendApp.closeOverrideModal()">✕</button>
+    </div>
+    <p class="modal-subhead" id="ov-modal-date">Loading…</p>
+
+    <!-- Body -->
+    <div class="modal-body">
+
+      <!-- Current session list -->
+      <div>
+        <p class="ov-add-title">📋 Sessions for this day</p>
+        <div id="ov-session-list" class="ov-session-list">
+          <p class="ov-empty">Loading…</p>
+        </div>
+      </div>
+
+      <!-- Add a session form -->
+      <div class="ov-add-section">
+        <p class="ov-add-title">➕ Add a Session</p>
+        <div class="ov-form-grid">
+          <!-- Subject -->
+          <select id="ov-subject" class="form-input span-2">
+            <!-- Populated by JS -->
+          </select>
+          <!-- Start time -->
+          <div>
+            <label class="form-label">Start Time</label>
+            <input type="time" id="ov-start" class="form-input" value="09:00">
+          </div>
+          <!-- End time -->
+          <div>
+            <label class="form-label">End Time</label>
+            <input type="time" id="ov-end" class="form-input" value="09:55">
+          </div>
+          <!-- Session type -->
+          <select id="ov-type" class="form-input span-2">
+            <option value="T">Theory</option>
+            <option value="L">Lab</option>
+            <option value="P">Project</option>
+          </select>
+        </div>
+        <button class="ov-add-btn" onclick="AttendApp.addOverrideRow()">
+          + Add Session
+        </button>
+      </div>
+
+    </div><!-- /modal-body -->
+
+    <!-- Footer -->
+    <div class="modal-footer">
+      <button class="btn-danger" onclick="AttendApp.resetToTimetable()" title="Remove custom schedule and revert to timetable">
+        ↩️ Reset to Timetable
+      </button>
+      <button class="btn-ghost" onclick="AttendApp.closeOverrideModal()">Cancel</button>
+      <button class="btn-primary" onclick="AttendApp.saveOverride()">💾 Save Changes</button>
+    </div>
+
+  </div>
+</div>
 
 <!-- ═══════════════════════════════════════════════════════════════
      SCRIPTS
