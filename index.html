@@ -510,7 +510,18 @@
     </div><!-- /modal-body -->
 
     <!-- Footer -->
-    <div class="modal-footer">
+    <div class="modal-footer" style="flex-wrap:wrap; gap:8px;">
+      <!-- One-tap: suspend entire day (placement, event, function) -->
+      <button class="btn-warning" onclick="AttendApp.markNoClasses()"
+        title="Suspend all classes — no attendance impact"
+        style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;
+               background:rgba(245,158,11,0.15);color:var(--warning);
+               border:1px solid rgba(245,158,11,0.4);border-radius:var(--r-sm);
+               font-weight:700;font-size:0.82rem;cursor:pointer;transition:all var(--t);"
+        onmouseover="this.style.background='var(--warning)';this.style.color='white';"
+        onmouseout="this.style.background='rgba(245,158,11,0.15)';this.style.color='var(--warning)';">
+        🚫 No Classes Today
+      </button>
       <button class="btn-danger" onclick="AttendApp.resetToTimetable()" title="Remove custom schedule and revert to timetable">
         ↩️ Reset to Timetable
       </button>

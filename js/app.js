@@ -450,10 +450,17 @@ window.AttendApp = (function() {
     const dateStr = AttendUtils.dateToStr(date);
     document.getElementById('mark-date-text').textContent = AttendUtils.formatDate(date, 'full');
 
-    // Check for daily schedule override first
+    // Check for daily schedule override first.
+    // override === null  → no override, use timetable
+    // override === []    → explicit "no classes" day (event/placement/function)
+    // override === [...]  → custom session list
     const override    = await AttendDB.getOverride(dateStr);
-    const hasOverride = Array.isArray(override) && override.length > 0;
-    const sessions    = hasOverride ? override : AttendTimetable.getSessionsForDate(date);
+    const isExplicitNoClass = Array.isArray(override) && override.length === 0;
+    const hasCustomSessions = Array.isArray(override) && override.length > 0;
+    const hasOverride       = isExplicitNoClass || hasCustomSessions;
+    const sessions          = hasCustomSessions
+      ? override
+      : (isExplicitNoClass ? [] : AttendTimetable.getSessionsForDate(date));
     const dayRecs     = _state.allRecords.filter(r => r.date === dateStr);
     const el          = document.getElementById('mark-list');
     if (!el) return;
@@ -463,12 +470,17 @@ window.AttendApp = (function() {
     if (badge) badge.classList.toggle('hidden', !hasOverride);
 
     if (sessions.length === 0) {
-      const msg = AttendTimetable.isHoliday(dateStr)
-        ? '🎊 Holiday! No classes.'
-        : date.getDay() === 0 || date.getDay() === 6
-          ? '📅 Weekend — no classes.'
-          : '🎉 No classes scheduled. Tap ✏️ Edit Classes to add sessions.';
-      el.innerHTML = `<div class="empty-state"><p>${msg}</p></div>`;
+      let msg;
+      if (isExplicitNoClass) {
+        msg = '🚫 Classes suspended for this day (Event / Placement / Function).';
+      } else if (AttendTimetable.isHoliday(dateStr)) {
+        msg = '🎊 Holiday! No classes.';
+      } else if (date.getDay() === 0 || date.getDay() === 6) {
+        msg = '📅 Weekend — no classes.';
+      } else {
+        msg = '🎉 No classes scheduled. Tap ✏️ Edit Classes to add sessions.';
+      }
+      el.innerHTML = `<div class="empty-state"><p>${msg}</p>${isExplicitNoClass ? `<button class="btn-xs mt-sm" onclick="AttendApp.resetToTimetableFromPage()">↩️ Undo — Restore Timetable</button>` : ''}</div>`;
       return;
     }
 
@@ -828,11 +840,16 @@ window.AttendApp = (function() {
     const dateStr = AttendUtils.dateToStr(_state.markDate);
     _state.overrideDate = dateStr;
 
-    // Load existing override or fall back to timetable sessions
+    // Load existing override:
+    //   null → no override → prefill with timetable
+    //   []   → explicit no-classes → start with empty list
+    //   [...] → custom sessions → load them
     const saved    = await AttendDB.getOverride(dateStr);
     const base     = (Array.isArray(saved) && saved.length > 0)
       ? saved
-      : AttendTimetable.getSessionsForDate(_state.markDate);
+      : (Array.isArray(saved) && saved.length === 0)
+        ? []   // explicit no-class day — keep empty
+        : AttendTimetable.getSessionsForDate(_state.markDate);
 
     // Deep-clone so we don't mutate timetable objects
     _state.overrideSessions = base.map(s => ({ ...s }));
@@ -919,9 +936,9 @@ window.AttendApp = (function() {
     if (!dateStr) return;
 
     if (_state.overrideSessions.length === 0) {
-      // Treat empty as clearing the override
-      await AttendDB.clearOverride(dateStr);
-      toast('Schedule cleared — using timetable', 'info');
+      // Save an explicit empty array = "no classes this day" (not a revert!)
+      await AttendDB.setOverride(dateStr, []);
+      toast('🚫 Day marked as No Classes — won\'t affect your attendance %', 'warning');
     } else {
       await AttendDB.setOverride(dateStr, _state.overrideSessions);
       toast(`✅ ${_state.overrideSessions.length} session${_state.overrideSessions.length !== 1 ? 's' : ''} saved for this day`, 'success');
@@ -931,13 +948,34 @@ window.AttendApp = (function() {
     await _renderMarkPage();
   }
 
-  /** Revert to the standard timetable for this date */
+  /**
+   * One-tap: mark a whole day as suspended (placement, event, function).
+   * Saves [] explicitly — no classes, no attendance impact.
+   */
+  async function markNoClasses() {
+    const dateStr = _state.overrideDate;
+    if (!dateStr) return;
+    await AttendDB.setOverride(dateStr, []);
+    toast('🚫 Day marked as No Classes!', 'warning');
+    closeOverrideModal();
+    await _renderMarkPage();
+  }
+
+  /** Revert to the standard timetable for this date (called from modal) */
   async function resetToTimetable() {
     if (!confirm('Remove custom schedule and revert to timetable for this day?')) return;
     const dateStr = _state.overrideDate;
     await AttendDB.clearOverride(dateStr);
     toast('↩️ Reverted to timetable', 'info');
     closeOverrideModal();
+    await _renderMarkPage();
+  }
+
+  /** Revert to timetable directly from the mark page (the Undo button on empty state) */
+  async function resetToTimetableFromPage() {
+    const dateStr = AttendUtils.dateToStr(_state.markDate);
+    await AttendDB.clearOverride(dateStr);
+    toast('↩️ Timetable restored', 'info');
     await _renderMarkPage();
   }
 
@@ -976,7 +1014,9 @@ window.AttendApp = (function() {
     addOverrideRow,
     removeOverrideRow,
     saveOverride,
-    resetToTimetable
+    markNoClasses,
+    resetToTimetable,
+    resetToTimetableFromPage
   };
 })();
 
