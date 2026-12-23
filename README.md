@@ -1,0 +1,72 @@
+# AttendAI — Smart Attendance Tracker
+
+AttendAI is a browser-based attendance management application designed to help students record attendance, monitor subject-wise percentages, and understand how many future classes they need to attend to meet a configurable target.
+
+## Features
+
+- Student onboarding with profile and lab-batch selection.
+- Semester-specific subject and weekly timetable.
+- Daily attendance marking for Present, Absent, Medical Leave, and Duty Leave.
+- Bulk attendance marking and editable daily schedule overrides.
+- Holiday management and configurable attendance targets.
+- Subject-level attendance summaries and shortage-risk alerts.
+- Attendance projections based on the current recorded trend and scheduled sessions.
+- Analytics dashboard with weekly trends, subject comparisons, and a calendar heatmap.
+- Local data persistence using IndexedDB.
+- CSV export, dark/light themes, and responsive navigation.
+
+## Technology
+
+- HTML5
+- CSS3
+- Vanilla JavaScript (modular files)
+- IndexedDB
+- Chart.js 4.4.0 (loaded from jsDelivr CDN)
+
+## Run locally
+
+The project does not require a build step or package installation.
+
+1. Clone or download this repository.
+2. Open a terminal in the project directory.
+3. Start a local static server:
+
+   ```bash
+   python -m http.server 8000
+   ```
+
+4. Open http://localhost:8000 in your browser.
+
+The Chart.js library is loaded from a CDN, so an internet connection is required when the page loads.
+
+## Data storage and privacy
+
+Attendance records, profile settings, holidays, and schedule overrides are stored in the browser's IndexedDB database. Data is local to the browser profile and device; the current implementation does not provide cloud synchronisation or multi-device backup.
+
+Use **Settings → Export CSV** to export attendance records before clearing browser data or moving to another device.
+
+## About the forecasting
+
+The `js/ai.js` module uses deterministic, rule-based calculations over attendance records and the configured timetable to estimate projected attendance, safe absences, and shortage-risk levels. It does not currently train or run a machine-learning model or connect to an external AI service.
+
+## Project structure
+
+```text
+.
+├── index.html
+├── css/
+│   ├── main.css
+│   ├── components.css
+│   └── animations.css
+└── js/
+    ├── app.js
+    ├── ai.js
+    ├── charts.js
+    ├── db.js
+    ├── timetable.js
+    └── utils.js
+```
+
+## Development status
+
+This is an independently developed academic/personal project. The repository documents the current implementation; individual features should be tested in the target browser before being treated as production-ready.

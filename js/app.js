@@ -40,6 +40,8 @@ window.AttendApp = (function() {
         ...AttendTimetable.DEFAULT_HOLIDAYS,
         ..._state.holidays
       ]);
+      const savedOverrides = await AttendDB.getAllOverrides();
+      AttendTimetable.setOverrides(savedOverrides);
 
       _setLoad('Preparing AI engine…', 85);
       if (_state.profile) AttendTimetable.setBatch(_state.profile.batch || 'B1');
@@ -523,7 +525,7 @@ window.AttendApp = (function() {
     const dateStr  = AttendUtils.dateToStr(_state.markDate);
     // Use override sessions if active, otherwise fall back to timetable
     const override  = await AttendDB.getOverride(dateStr);
-    const sessions  = (Array.isArray(override) && override.length > 0)
+    const sessions = Array.isArray(override)
       ? override
       : AttendTimetable.getSessionsForDate(_state.markDate);
     for (const s of sessions) {
@@ -704,10 +706,13 @@ window.AttendApp = (function() {
     el.innerHTML = unique.map(h => {
       const d = AttendUtils.strToDate(h.date);
       const isDefault = AttendTimetable.DEFAULT_HOLIDAYS.some(x => x.date === h.date);
+      const safeHolidayName = String(h.name || '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
       return `<div class="holiday-item">
         <div class="holiday-item-left">
           <span class="holiday-date">${AttendUtils.formatDate(d,'day-month')}</span>
-          <span class="holiday-name">${h.name}</span>
+          <span class="holiday-name">${safeHolidayName}</span>
         </div>
         ${!isDefault ? `<button class="holiday-del" onclick="AttendApp.removeHoliday('${h.date}')" title="Remove">✕</button>` : '<span style="color:var(--t3);font-size:0.72rem">Built-in</span>'}
       </div>`;
@@ -759,14 +764,36 @@ window.AttendApp = (function() {
 
   async function exportCSV() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    let csv = 'Date,Subject Code,Subject Name,Session Key,Session Type,Status\n';
+
+    // Quote and escape every CSV field so commas, quotes, and line breaks in
+    // user-entered values do not corrupt the exported file.
+    const csvCell = value => {
+      const text = String(value ?? '');
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = [[
+      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status'
+    ]];
+
     _state.allRecords.forEach(r => {
       const sub = AttendTimetable.getSubject(r.subjectId);
-      const parts = r.sessionKey ? r.sessionKey.split('_') : [];
-      const sType = parts[parts.length - 1] || '';
-      csv += `${r.date},${r.subjectId},"${sub ? sub.name : r.subjectId}",${r.sessionKey},${sType},${r.status}\n`;
+      const session = AttendTimetable.getSessionsForDate(AttendUtils.strToDate(r.date))
+        .find(s => s.subjectId === r.subjectId && s.key === r.sessionKey);
+      const sType = session
+        ? (AttendTimetable.SESSION_TYPE_LABELS[session.type] || session.type)
+        : '';
+      rows.push([
+        r.date,
+        r.subjectId,
+        sub ? sub.name : r.subjectId,
+        r.sessionKey,
+        sType,
+        r.status
+      ]);
     });
-    const blob = new Blob([csv], { type:'text/csv' });
+
+    const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type:'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href = url; a.download = `attendance_SemVII_${AttendUtils.dateToStr(new Date())}.csv`;
@@ -938,9 +965,11 @@ window.AttendApp = (function() {
     if (_state.overrideSessions.length === 0) {
       // Save an explicit empty array = "no classes this day" (not a revert!)
       await AttendDB.setOverride(dateStr, []);
+      AttendTimetable.setDateOverride(dateStr, []);
       toast('🚫 Day marked as No Classes — won\'t affect your attendance %', 'warning');
     } else {
       await AttendDB.setOverride(dateStr, _state.overrideSessions);
+      AttendTimetable.setDateOverride(dateStr, _state.overrideSessions);
       toast(`✅ ${_state.overrideSessions.length} session${_state.overrideSessions.length !== 1 ? 's' : ''} saved for this day`, 'success');
     }
 
@@ -956,6 +985,7 @@ window.AttendApp = (function() {
     const dateStr = _state.overrideDate;
     if (!dateStr) return;
     await AttendDB.setOverride(dateStr, []);
+    AttendTimetable.setDateOverride(dateStr, []);
     toast('🚫 Day marked as No Classes!', 'warning');
     closeOverrideModal();
     await _renderMarkPage();
@@ -966,6 +996,7 @@ window.AttendApp = (function() {
     if (!confirm('Remove custom schedule and revert to timetable for this day?')) return;
     const dateStr = _state.overrideDate;
     await AttendDB.clearOverride(dateStr);
+    AttendTimetable.clearDateOverride(dateStr);
     toast('↩️ Reverted to timetable', 'info');
     closeOverrideModal();
     await _renderMarkPage();
@@ -975,6 +1006,7 @@ window.AttendApp = (function() {
   async function resetToTimetableFromPage() {
     const dateStr = AttendUtils.dateToStr(_state.markDate);
     await AttendDB.clearOverride(dateStr);
+    AttendTimetable.clearDateOverride(dateStr);
     toast('↩️ Timetable restored', 'info');
     await _renderMarkPage();
   }

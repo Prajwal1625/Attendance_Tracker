@@ -26,17 +26,28 @@ window.AttendAI = (function() {
     const semStart = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
     const semEnd   = AttendUtils.strToDate(AttendTimetable.SEMESTER.end);
 
-    // Clamp today to [semStart, semEnd]
-    const pastEnd    = today < semEnd ? today : semEnd;
-    const futureStart = today < semEnd ? today : semEnd;
+    // Split the semester into elapsed and future date ranges. Clamp both
+    // ranges to the configured semester so pre-semester dates are not counted.
+    const pastEnd = today < semEnd ? today : semEnd;
+    const futureStart = today < semStart ? semStart : AttendUtils.addDays(today, 1);
 
-    // Count scheduled sessions
-    const pastTotal   = AttendTimetable.countSessionsForSubject(id, semStart, pastEnd);
-    const futureTotal = AttendTimetable.countSessionsForSubject(id, AttendUtils.addDays(today,1), semEnd);
-    const grandTotal  = pastTotal + futureTotal;
+    const pastTotal = pastEnd >= semStart
+      ? AttendTimetable.countSessionsForSubject(id, semStart, pastEnd)
+      : 0;
+    const futureTotal = futureStart <= semEnd
+      ? AttendTimetable.countSessionsForSubject(id, futureStart, semEnd)
+      : 0;
+    const grandTotal = pastTotal + futureTotal;
 
     // Filter records for this subject
-    const subjectRecords = allRecords.filter(r => r.subjectId === id);
+    const semStartStr = AttendTimetable.SEMESTER.start;
+    const pastEndStr = AttendUtils.dateToStr(pastEnd);
+    const subjectRecords = allRecords.filter(r =>
+      r.subjectId === id &&
+      r.date >= semStartStr &&
+      r.date <= pastEndStr &&
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+    );
 
     let attended = 0, absent = 0, medical = 0, duty = 0;
     subjectRecords.forEach(r => {
@@ -70,16 +81,18 @@ window.AttendAI = (function() {
     const projectedAttended = effectiveAttended + Math.round(futureTotal * trendRate);
     const projectedPct = grandTotal > 0 ? (projectedAttended / grandTotal) * 100 : 0;
 
-    // Alert level
+    // Alert level. Do not mark a student critical before any semester
+    // sessions have elapsed; the insight panel will explain that tracking
+    // has not started yet.
     let alertLevel = 'safe';
-    const pct = currentPct || 0;
-    if (safeMisses === 0 && (currentPct === null || pct < target)) {
+    const pct = currentPct === null ? 0 : currentPct;
+    if (currentPct === null) {
+      alertLevel = grandTotal > 0 ? 'warning' : 'safe';
+    } else if (safeMisses === 0 && pct < target) {
       alertLevel = 'critical';
     } else if (safeMisses <= 2 || pct < target) {
       alertLevel = 'warning';
     }
-    // If no data yet, be conservative
-    if (currentPct === null && pastTotal > 0) alertLevel = 'warning';
 
     return {
       subjectId: id,
@@ -111,12 +124,15 @@ window.AttendAI = (function() {
    */
   function getInsightText(analysis, target) {
     const { currentPct, safeMisses, additionalNeeded, alertLevel,
-            futureTotal, canReachTarget, grandTotal } = analysis;
+            pastTotal, futureTotal, canReachTarget, grandTotal } = analysis;
 
-    if (grandTotal === 0) return { icon:'📅', text:'No classes scheduled yet.', cls:'insight-safe' };
+    if (grandTotal === 0) return { icon:'📅', text:'No classes scheduled in the configured semester.', cls:'insight-safe' };
 
     if (currentPct === null) {
-      return { icon:'📋', text:'No attendance marked yet. Start marking to see insights.', cls:'insight-warning' };
+      const text = pastTotal === 0
+        ? 'Semester attendance tracking has not started yet. Your schedule is ready.'
+        : 'No attendance has been marked yet. Start marking classes to see your insights.';
+      return { icon:'📋', text, cls:'insight-warning' };
     }
 
     if (!canReachTarget) {
@@ -197,7 +213,8 @@ window.AttendAI = (function() {
       r.subjectId === subjectId &&
       COUNTED_AS_PRESENT.has(r.status) &&
       r.date >= AttendUtils.dateToStr(monday) &&
-      r.date <= AttendUtils.dateToStr(friday)
+      r.date <= AttendUtils.dateToStr(friday) &&
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     ).length;
 
     return { weekSessions, weekAttended, weekRemaining: weekSessions - weekAttended };
@@ -207,20 +224,18 @@ window.AttendAI = (function() {
    * Compute overall stats across all subjects.
    */
   function getOverallStats(analyses) {
-    const withData = analyses.filter(a => a.pastTotal > 0);
-    if (withData.length === 0) return { overallPct: 0, totalAttended: 0, totalAbsent: 0, totalScheduled: 0 };
-
     const totalAttended  = analyses.reduce((s,a) => s + a.effectiveAttended, 0);
     const totalAbsent    = analyses.reduce((s,a) => s + a.rawAbsent, 0);
     const totalScheduled = analyses.reduce((s,a) => s + a.pastTotal, 0);
+    const totalFuture    = analyses.reduce((s,a) => s + a.futureTotal, 0);
     const overallPct     = totalScheduled > 0 ? (totalAttended / totalScheduled) * 100 : 0;
 
     return {
-      overallPct:     AttendUtils.round(overallPct, 1),
+      overallPct: AttendUtils.round(overallPct, 1),
       totalAttended,
       totalAbsent,
       totalScheduled,
-      totalFuture:    analyses.reduce((s,a) => s + a.futureTotal, 0)
+      totalFuture
     };
   }
 

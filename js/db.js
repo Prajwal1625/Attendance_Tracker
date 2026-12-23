@@ -193,6 +193,19 @@ window.AttendDB = (function() {
     return getSetting('override_' + dateStr, null);
   }
 
+  /** Load all saved daily schedule overrides as a { dateString: sessions } map. */
+  async function getAllOverrides() {
+    const settings = await _getAll(_store('settings'));
+    return settings.reduce((overrides, item) => {
+      if (typeof item.key === 'string' &&
+          item.key.startsWith('override_') &&
+          Array.isArray(item.value)) {
+        overrides[item.key.slice('override_'.length)] = item.value;
+      }
+      return overrides;
+    }, {});
+  }
+
   /** Save a custom session list for a date */
   async function setOverride(dateStr, sessions) {
     return setSetting('override_' + dateStr, sessions);
@@ -216,6 +229,6 @@ window.AttendDB = (function() {
     upsertAttendance, deleteAttendance,
     getHolidays, addHoliday, removeHoliday,
     clearAttendance, clearAll,
-    getOverride, setOverride, clearOverride
+    getOverride, getAllOverrides, setOverride, clearOverride
   };
 })();

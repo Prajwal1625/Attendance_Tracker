@@ -143,6 +143,31 @@ window.AttendTimetable = (function() {
   /* State */
   let _currentBatch = 'B1';
   let _holidays     = new Set(DEFAULT_HOLIDAYS.map(h => h.date));
+  let _overrides    = new Map();
+
+  /** Replace the in-memory map of saved per-date schedule overrides. */
+  function setOverrides(overrides) {
+    _overrides = new Map();
+    if (!overrides || typeof overrides !== 'object') return;
+    Object.entries(overrides).forEach(([dateStr, sessions]) => {
+      if (Array.isArray(sessions)) {
+        _overrides.set(dateStr, sessions.map(session => ({ ...session })));
+      }
+    });
+  }
+
+  /** Update one date after the user saves a custom schedule. */
+  function setDateOverride(dateStr, sessions) {
+    if (!Array.isArray(sessions)) {
+      throw new TypeError('Schedule override must be an array of sessions.');
+    }
+    _overrides.set(dateStr, sessions.map(session => ({ ...session })));
+  }
+
+  /** Remove one date's override and fall back to the standard timetable. */
+  function clearDateOverride(dateStr) {
+    _overrides.delete(dateStr);
+  }
 
   /* ── PUBLIC API ──────────────────────────────────────────────── */
 
@@ -172,9 +197,20 @@ window.AttendTimetable = (function() {
    * Filters by current batch; excludes holidays.
    */
   function getSessionsForDate(date) {
-    const dateStr    = AttendUtils.dateToStr(date);
-    const dayOfWeek  = date.getDay();
-    const rawDay     = RAW_SCHEDULE[dayOfWeek];
+    const dateStr = AttendUtils.dateToStr(date);
+
+    // A saved override takes precedence, including [] for an explicit no-class day.
+    // This ensures forecasting, analytics, calendars and attendance marking share
+    // the same per-date schedule.
+    if (_overrides.has(dateStr)) {
+      return _overrides.get(dateStr).map(session => ({
+        ...session,
+        typeLabel: session.typeLabel || SESSION_TYPE_LABELS[session.type] || session.type
+      }));
+    }
+
+    const dayOfWeek = date.getDay();
+    const rawDay   = RAW_SCHEDULE[dayOfWeek];
     if (!rawDay || isHoliday(dateStr)) return [];
 
     return rawDay
@@ -186,8 +222,27 @@ window.AttendTimetable = (function() {
         type:      s.type,
         typeLabel: SESSION_TYPE_LABELS[s.type],
         batch:     s.batch,
-        key:       `${s.subjectId}_${s.start}`   // unique key per day
+        key:       `${s.subjectId}_${s.start}`
       }));
+  }
+
+  /**
+   * Check whether a stored attendance record still belongs to a session
+   * in the active timetable for its date. This prevents removed or cancelled
+   * sessions from remaining in attendance totals and visualisations.
+   */
+  function isSessionScheduled(dateStr, subjectId, sessionKey) {
+    if (typeof dateStr !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ||
+        !subjectId ||
+        !sessionKey) return false;
+
+    const date = AttendUtils.strToDate(dateStr);
+    if (AttendUtils.dateToStr(date) !== dateStr) return false;
+
+    return getSessionsForDate(date).some(session =>
+      session.subjectId === subjectId && session.key === sessionKey
+    );
   }
 
   /**
@@ -262,8 +317,10 @@ window.AttendTimetable = (function() {
     SESSION_TYPE_SHORT,
     setBatch, getBatch,
     setHolidays, isHoliday,
+    setOverrides, setDateOverride, clearDateOverride,
     getSubject,
     getSessionsForDate,
+    isSessionScheduled,
     countSessionsForSubject,
     getSessionListForSubject,
     getWeeklyScheduleSummary,
