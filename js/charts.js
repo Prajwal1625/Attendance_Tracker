@@ -114,6 +114,9 @@ window.AttendCharts = (function() {
 
     const clr = _colors();
     const subjects = AttendTimetable.SUBJECTS;
+    const validRecords = allRecords.filter(r =>
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+    );
     const semStart = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
     const today    = new Date(); today.setHours(0,0,0,0);
 
@@ -145,7 +148,7 @@ window.AttendCharts = (function() {
       const data = weeks.map(wk => {
         const pastEnd = wk.end;
         const pastTotal = AttendTimetable.countSessionsForSubject(sub.id, semStart, pastEnd);
-        const attended = allRecords.filter(r =>
+        const attended = validRecords.filter(r =>
           r.subjectId === sub.id &&
           AttendAI.COUNTED_AS_PRESENT.has(r.status) &&
           r.date >= AttendUtils.dateToStr(semStart) &&
@@ -298,9 +301,14 @@ window.AttendCharts = (function() {
     const semEnd   = AttendUtils.strToDate(AttendTimetable.SEMESTER.end);
     const today    = new Date(); today.setHours(0,0,0,0);
 
-    // Group records by date
+    // Ignore attendance records for sessions removed from the active timetable.
+    const validRecords = allRecords.filter(r =>
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+    );
+
+    // Group valid records by date
     const recordsByDate = {};
-    allRecords.forEach(r => {
+    validRecords.forEach(r => {
       if (!recordsByDate[r.date]) recordsByDate[r.date] = [];
       recordsByDate[r.date].push(r);
     });
