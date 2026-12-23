@@ -36,8 +36,12 @@ window.AttendAI = (function() {
     const grandTotal  = pastTotal + futureTotal;
 
     // Filter records for this subject
+    const semStartStr = AttendTimetable.SEMESTER.start;
+    const pastEndStr = AttendUtils.dateToStr(pastEnd);
     const subjectRecords = allRecords.filter(r =>
       r.subjectId === id &&
+      r.date >= semStartStr &&
+      r.date <= pastEndStr &&
       AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     );
 
