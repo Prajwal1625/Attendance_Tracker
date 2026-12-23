@@ -227,6 +227,25 @@ window.AttendTimetable = (function() {
   }
 
   /**
+   * Check whether a stored attendance record still belongs to a session
+   * in the active timetable for its date. This prevents removed or cancelled
+   * sessions from remaining in attendance totals and visualisations.
+   */
+  function isSessionScheduled(dateStr, subjectId, sessionKey) {
+    if (typeof dateStr !== 'string' ||
+        !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateStr) ||
+        !subjectId ||
+        !sessionKey) return false;
+
+    const date = AttendUtils.strToDate(dateStr);
+    if (AttendUtils.dateToStr(date) !== dateStr) return false;
+
+    return getSessionsForDate(date).some(session =>
+      session.subjectId === subjectId && session.key === sessionKey
+    );
+  }
+
+  /**
    * Count sessions for a given subject between two Date objects (inclusive).
    * Returns the count of scheduled (non-holiday) sessions.
    */
@@ -301,6 +320,7 @@ window.AttendTimetable = (function() {
     setOverrides, setDateOverride, clearDateOverride,
     getSubject,
     getSessionsForDate,
+    isSessionScheduled,
     countSessionsForSubject,
     getSessionListForSubject,
     getWeeklyScheduleSummary,
