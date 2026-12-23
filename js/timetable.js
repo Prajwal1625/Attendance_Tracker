@@ -233,7 +233,7 @@ window.AttendTimetable = (function() {
    */
   function isSessionScheduled(dateStr, subjectId, sessionKey) {
     if (typeof dateStr !== 'string' ||
-        !/^\\d{4}-\\d{2}-\\d{2}$/.test(dateStr) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ||
         !subjectId ||
         !sessionKey) return false;
 
