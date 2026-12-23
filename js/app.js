@@ -761,14 +761,33 @@ window.AttendApp = (function() {
 
   async function exportCSV() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    let csv = 'Date,Subject Code,Subject Name,Session Key,Session Type,Status\n';
+
+    // Quote and escape every CSV field so commas, quotes, and line breaks in
+    // user-entered values do not corrupt the exported file.
+    const csvCell = value => {
+      const text = String(value ?? '');
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const rows = [[
+      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status'
+    ]];
+
     _state.allRecords.forEach(r => {
       const sub = AttendTimetable.getSubject(r.subjectId);
       const parts = r.sessionKey ? r.sessionKey.split('_') : [];
-      const sType = parts[parts.length - 1] || '';
-      csv += `${r.date},${r.subjectId},"${sub ? sub.name : r.subjectId}",${r.sessionKey},${sType},${r.status}\n`;
+      const sType = parts.length > 1 ? parts[parts.length - 1] : '';
+      rows.push([
+        r.date,
+        r.subjectId,
+        sub ? sub.name : r.subjectId,
+        r.sessionKey,
+        sType,
+        r.status
+      ]);
     });
-    const blob = new Blob([csv], { type:'text/csv' });
+
+    const csv = rows.map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const blob = new Blob(['\\uFEFF', csv], { type:'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href = url; a.download = `attendance_SemVII_${AttendUtils.dateToStr(new Date())}.csv`;
