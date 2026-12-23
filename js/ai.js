@@ -36,7 +36,10 @@ window.AttendAI = (function() {
     const grandTotal  = pastTotal + futureTotal;
 
     // Filter records for this subject
-    const subjectRecords = allRecords.filter(r => r.subjectId === id);
+    const subjectRecords = allRecords.filter(r =>
+      r.subjectId === id &&
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+    );
 
     let attended = 0, absent = 0, medical = 0, duty = 0;
     subjectRecords.forEach(r => {
@@ -197,7 +200,8 @@ window.AttendAI = (function() {
       r.subjectId === subjectId &&
       COUNTED_AS_PRESENT.has(r.status) &&
       r.date >= AttendUtils.dateToStr(monday) &&
-      r.date <= AttendUtils.dateToStr(friday)
+      r.date <= AttendUtils.dateToStr(friday) &&
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     ).length;
 
     return { weekSessions, weekAttended, weekRemaining: weekSessions - weekAttended };
