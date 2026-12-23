@@ -40,6 +40,8 @@ window.AttendApp = (function() {
         ...AttendTimetable.DEFAULT_HOLIDAYS,
         ..._state.holidays
       ]);
+      const savedOverrides = await AttendDB.getAllOverrides();
+      AttendTimetable.setOverrides(savedOverrides);
 
       _setLoad('Preparing AI engine…', 85);
       if (_state.profile) AttendTimetable.setBatch(_state.profile.batch || 'B1');
@@ -938,9 +940,11 @@ window.AttendApp = (function() {
     if (_state.overrideSessions.length === 0) {
       // Save an explicit empty array = "no classes this day" (not a revert!)
       await AttendDB.setOverride(dateStr, []);
+      AttendTimetable.setDateOverride(dateStr, []);
       toast('🚫 Day marked as No Classes — won\'t affect your attendance %', 'warning');
     } else {
       await AttendDB.setOverride(dateStr, _state.overrideSessions);
+      AttendTimetable.setDateOverride(dateStr, _state.overrideSessions);
       toast(`✅ ${_state.overrideSessions.length} session${_state.overrideSessions.length !== 1 ? 's' : ''} saved for this day`, 'success');
     }
 
@@ -956,6 +960,7 @@ window.AttendApp = (function() {
     const dateStr = _state.overrideDate;
     if (!dateStr) return;
     await AttendDB.setOverride(dateStr, []);
+    AttendTimetable.setDateOverride(dateStr, []);
     toast('🚫 Day marked as No Classes!', 'warning');
     closeOverrideModal();
     await _renderMarkPage();
@@ -966,6 +971,7 @@ window.AttendApp = (function() {
     if (!confirm('Remove custom schedule and revert to timetable for this day?')) return;
     const dateStr = _state.overrideDate;
     await AttendDB.clearOverride(dateStr);
+    AttendTimetable.clearDateOverride(dateStr);
     toast('↩️ Reverted to timetable', 'info');
     closeOverrideModal();
     await _renderMarkPage();
@@ -975,6 +981,7 @@ window.AttendApp = (function() {
   async function resetToTimetableFromPage() {
     const dateStr = AttendUtils.dateToStr(_state.markDate);
     await AttendDB.clearOverride(dateStr);
+    AttendTimetable.clearDateOverride(dateStr);
     toast('↩️ Timetable restored', 'info');
     await _renderMarkPage();
   }
