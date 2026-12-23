@@ -124,12 +124,15 @@ window.AttendAI = (function() {
    */
   function getInsightText(analysis, target) {
     const { currentPct, safeMisses, additionalNeeded, alertLevel,
-            futureTotal, canReachTarget, grandTotal } = analysis;
+            pastTotal, futureTotal, canReachTarget, grandTotal } = analysis;
 
-    if (grandTotal === 0) return { icon:'📅', text:'No classes scheduled yet.', cls:'insight-safe' };
+    if (grandTotal === 0) return { icon:'📅', text:'No classes scheduled in the configured semester.', cls:'insight-safe' };
 
     if (currentPct === null) {
-      return { icon:'📋', text:'No attendance marked yet. Start marking to see insights.', cls:'insight-warning' };
+      const text = pastTotal === 0
+        ? 'Semester attendance tracking has not started yet. Your schedule is ready.'
+        : 'No attendance has been marked yet. Start marking classes to see your insights.';
+      return { icon:'📋', text, cls:'insight-warning' };
     }
 
     if (!canReachTarget) {
