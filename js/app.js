@@ -706,10 +706,13 @@ window.AttendApp = (function() {
     el.innerHTML = unique.map(h => {
       const d = AttendUtils.strToDate(h.date);
       const isDefault = AttendTimetable.DEFAULT_HOLIDAYS.some(x => x.date === h.date);
+      const safeHolidayName = String(h.name || '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
       return `<div class="holiday-item">
         <div class="holiday-item-left">
           <span class="holiday-date">${AttendUtils.formatDate(d,'day-month')}</span>
-          <span class="holiday-name">${h.name}</span>
+          <span class="holiday-name">${safeHolidayName}</span>
         </div>
         ${!isDefault ? `<button class="holiday-del" onclick="AttendApp.removeHoliday('${h.date}')" title="Remove">✕</button>` : '<span style="color:var(--t3);font-size:0.72rem">Built-in</span>'}
       </div>`;
@@ -774,8 +777,11 @@ window.AttendApp = (function() {
 
     _state.allRecords.forEach(r => {
       const sub = AttendTimetable.getSubject(r.subjectId);
-      const parts = r.sessionKey ? r.sessionKey.split('_') : [];
-      const sType = parts.length > 1 ? parts[parts.length - 1] : '';
+      const session = AttendTimetable.getSessionsForDate(AttendUtils.strToDate(r.date))
+        .find(s => s.subjectId === r.subjectId && s.key === r.sessionKey);
+      const sType = session
+        ? (AttendTimetable.SESSION_TYPE_LABELS[session.type] || session.type)
+        : '';
       rows.push([
         r.date,
         r.subjectId,
@@ -786,8 +792,8 @@ window.AttendApp = (function() {
       ]);
     });
 
-    const csv = rows.map(row => row.map(csvCell).join(',')).join('\\r\\n');
-    const blob = new Blob(['\\uFEFF', csv], { type:'text/csv;charset=utf-8;' });
+    const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type:'text/csv;charset=utf-8;' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href = url; a.download = `attendance_SemVII_${AttendUtils.dateToStr(new Date())}.csv`;
