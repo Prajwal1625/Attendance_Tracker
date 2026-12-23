@@ -525,7 +525,7 @@ window.AttendApp = (function() {
     const dateStr  = AttendUtils.dateToStr(_state.markDate);
     // Use override sessions if active, otherwise fall back to timetable
     const override  = await AttendDB.getOverride(dateStr);
-    const sessions  = (Array.isArray(override) && override.length > 0)
+    const sessions = Array.isArray(override)
       ? override
       : AttendTimetable.getSessionsForDate(_state.markDate);
     for (const s of sessions) {
