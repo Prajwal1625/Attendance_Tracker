@@ -368,7 +368,7 @@ window.AttendCharts = (function() {
           );
           const cancelled = sessionRecords.filter(r => r.status === 'cancelled').length;
           const conducted = Math.max(0, sessions.length - cancelled);
-          const marked = sessionRecords.length;
+          const marked = sessionRecords.filter(r => r.status !== 'cancelled').length;
           const attended = sessionRecords.filter(r =>
             AttendAI.COUNTED_AS_PRESENT.has(r.status)
           ).length;
