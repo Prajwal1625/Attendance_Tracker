@@ -160,3 +160,23 @@ test('late is not a separate attendance credit; the faculty outcome must be bina
   assert.equal(result.actualConducted, 2);
   assert.equal(result.actualPct, 50);
 });
+
+test('legacy partial and late statuses become full absences, never fractional credit', () => {
+  const result = Policy.calculate([
+    { status: 'partial', attendanceFraction: 0.5 },
+    { status: 'late' }
+  ], 2);
+  assert.equal(result.actualAttended, 0);
+  assert.equal(result.rawAbsent, 2);
+  assert.equal(result.actualPct, 0);
+});
+
+test('a class outcome contributes either one attended session or zero', () => {
+  const result = Policy.calculate([
+    { status: 'present' },
+    { status: 'absent', absenceReason: 'medical', exceptionStatus: 'not_submitted' }
+  ], 2);
+  assert.equal(result.actualAttended, 1);
+  assert.equal(result.actualConducted, 2);
+  assert.equal(result.actualPct, 50);
+});
