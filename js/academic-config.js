@@ -66,8 +66,8 @@ window.AttendAcademics = (function () {
       if (!isNonEmptyString(semester.academicYear)) errors.push('Academic year is required.');
       if (!isISODate(semester.start)) errors.push('Semester start must be a valid YYYY-MM-DD date.');
       if (!isISODate(semester.end)) errors.push('Semester end must be a valid YYYY-MM-DD date.');
-      if (isISODate(semester.start) && isISODate(semester.end) && semester.start > semester.end) {
-        errors.push('Semester end date must be on or after the start date.');
+      if (isISODate(semester.start) && isISODate(semester.end) && semester.start >= semester.end) {
+        errors.push('Semester end date must be after the start date.');
       }
       if (semester.targetAttendance !== undefined &&
           (!Number.isFinite(semester.targetAttendance) ||
@@ -105,6 +105,7 @@ window.AttendAcademics = (function () {
     }
 
     const weeklySchedule = config.weeklySchedule;
+    const timetableBatches = new Set();
     if (!isObject(weeklySchedule)) {
       errors.push('Weekly timetable must be an object keyed by weekday (0–6).');
     } else {
@@ -142,6 +143,7 @@ window.AttendAcademics = (function () {
           if (session.batch !== undefined && session.batch !== null && !isNonEmptyString(session.batch)) {
             errors.push(label + ' batch must be text or null.');
           }
+          if (isNonEmptyString(session.batch)) timetableBatches.add(session.batch.trim().toLowerCase());
           if (start !== null && end !== null && end > start) {
             validSessions.push({
               start,
@@ -165,6 +167,14 @@ window.AttendAcademics = (function () {
           }
         }
       });
+    }
+
+    if (timetableBatches.size > 0 && isObject(profile)) {
+      if (!isNonEmptyString(profile.batch)) {
+        warnings.push('The timetable contains batch-specific sessions but no student batch/section is selected. All batches will be included until a batch is selected.');
+      } else if (!timetableBatches.has(profile.batch.trim().toLowerCase())) {
+        warnings.push('The student batch/section does not match any batch label in the timetable. Check the batch value before recording attendance.');
+      }
     }
 
     if (config.holidays !== undefined) {
