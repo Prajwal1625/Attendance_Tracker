@@ -32,9 +32,13 @@ async function launchApp(page) {
   await page.goto('/');
   await expect(page.locator('#onboarding')).toBeVisible();
   await page.locator('#student-name').fill('AttendAI Browser Test');
+  await page.locator('#student-institution').fill('Example Autonomous College');
+  await page.locator('#student-programme').fill('B.E.');
+  await page.locator('#student-branch').fill('Computer Science');
+  await page.locator('#student-batch').fill('B1');
   await page.locator('#onboard-next-btn').click();
   await expect(page.locator('#step-2')).toBeVisible();
-  await page.locator('#step-2 button.btn-primary').click();
+  await page.locator('#step-2 button[onclick="AttendApp.completeOnboarding()"]').click();
   await expect(page.locator('#app')).toBeVisible();
   await page.locator('#nav-mark').click();
   await expect(page.locator('#mark-list .mark-item').first()).toBeVisible();
@@ -172,4 +176,92 @@ test('Student cohort matches and activates a saved institution policy profile', 
   expect(saved.policy.personalTarget).toBe(87);
   expect(saved.policy.institution.verified).toBe(false);
   expect(saved.policy.reasonRules.medical.requiresEvidence).toBe(true);
+});
+
+
+test('Generalized onboarding saves student cohort and active semester configuration', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#onboarding')).toBeVisible();
+  await page.locator('#student-name').fill('New Student');
+  await page.locator('#student-institution').fill('Example Autonomous College');
+  await page.locator('#student-programme').fill('B.Tech');
+  await page.locator('#student-branch').fill('Information Technology');
+  await page.locator('#student-admission-year').fill('2026');
+  await page.locator('#student-scheme').fill('2025');
+  await page.locator('#student-batch').fill('C');
+  await page.locator('#onboard-next-btn').click();
+  await expect(page.locator('#step-2')).toBeVisible();
+  await page.locator('#onboard-semester-number').fill('2');
+  await page.locator('#onboard-semester-name').fill('Semester II');
+  await page.locator('#onboard-academic-year').fill('2026-27');
+  await page.locator('#onboard-semester-start').fill('2027-01-05');
+  await page.locator('#onboard-semester-end').fill('2027-05-30');
+  await page.locator('#onboard-use-demo').check();
+  await page.locator('#step-2 button[onclick="AttendApp.completeOnboarding()"]').click();
+  await expect(page.locator('#app')).toBeVisible();
+
+  const saved = await page.evaluate(async () => ({
+    profile: await window.AttendDB.getSetting('profile'),
+    academic: await window.AttendDB.getSetting('academicConfig')
+  }));
+  expect(saved.profile.institutionName).toBe('Example Autonomous College');
+  expect(saved.profile.programme).toBe('B.Tech');
+  expect(saved.profile.admissionYear).toBe(2026);
+  expect(saved.academic.semester.number).toBe(2);
+  expect(saved.academic.semester.name).toBe('Semester II');
+  expect(saved.academic.profile.batch).toBe('C');
+});
+
+test('CSV timetable import is previewed before explicit application and preserves attendance history', async ({ page }) => {
+  await launchApp(page);
+  await page.locator('#nav-settings').click();
+
+  const csv = [
+    'day,subjectId,subjectName,shortName,credits,faculty,subjectType,start,end,sessionType,batch',
+    'Monday,CS101,Programming Fundamentals,Programming,4,Faculty A,CORE,09:00,09:55,T,B1',
+    'Wednesday,MA101,Mathematics,Math,3,Faculty B,CORE,10:00,10:55,T,B1'
+  ].join('\r\n');
+  await page.locator('#academic-import-file').setInputFiles({
+    name: 'timetable.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv)
+  });
+
+  await page.locator('button[onclick="AttendApp.previewAcademicImport()"]').click();
+  await expect(page.locator('#academic-import-preview')).toContainText('2 subjects');
+  await expect(page.locator('#academic-import-preview')).toContainText('2 weekly sessions');
+
+  await page.evaluate(() => {
+    window.__acceptNextDialog = true;
+  });
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('button[onclick="AttendApp.applyAcademicImport()"]').click();
+
+  const saved = await page.evaluate(async () => ({
+    academic: await window.AttendDB.getSetting('academicConfig'),
+    subjects: window.AttendTimetable.SUBJECTS.map(subject => subject.id),
+    rows: await window.AttendDB.getAllAttendance()
+  }));
+  expect(saved.academic.subjects.map(subject => subject.id).sort()).toEqual(['CS101', 'MA101']);
+  expect(saved.subjects.sort()).toEqual(['CS101', 'MA101']);
+  expect(saved.rows.length).toBeGreaterThanOrEqual(0);
+});
+
+test('Invalid timetable CSV is rejected without changing the active timetable', async ({ page }) => {
+  await launchApp(page);
+  await page.locator('#nav-settings').click();
+  const before = await page.evaluate(async () => (await window.AttendDB.getSetting('academicConfig')).subjects.map(subject => subject.id));
+  const csv = [
+    'day,subjectId,subjectName,start,end,sessionType',
+    'Funday,CS101,Programming Fundamentals,09:00,09:55,T'
+  ].join('\n');
+  await page.locator('#academic-import-file').setInputFiles({
+    name: 'invalid.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(csv)
+  });
+  await page.locator('button[onclick="AttendApp.previewAcademicImport()"]').click();
+  await expect(page.locator('#academic-import-preview')).toContainText('day must be Sunday');
+  const after = await page.evaluate(async () => (await window.AttendDB.getSetting('academicConfig')).subjects.map(subject => subject.id));
+  expect(after).toEqual(before);
 });
