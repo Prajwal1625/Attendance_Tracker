@@ -281,6 +281,8 @@ window.AttendApp = (function() {
         source = 'csv';
         config = AttendTimetableImport.parseCSVTimetable(manualCSV, { profile, semester });
       } else {
+        const demoToggle = document.getElementById('onboard-use-demo');
+        if (!demoToggle || !demoToggle.checked) throw new Error('Choose a timetable CSV/JSON file, paste timetable rows, or select the demo timetable.');
         config = AttendTimetable.getAcademicConfig(profile);
         config = _mergeStudentIntoAcademicConfig(config, profile);
         config.semester = { ...config.semester, ...semester };
@@ -980,8 +982,8 @@ window.AttendApp = (function() {
       const dummy = new Date(2026, 0, 5 + i); // Monday through Sunday
       const sessions = AttendTimetable.getSessionsForDate(dummy);
 
-      const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)' };
-      const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B' };
+      const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)', OTHER: 'rgba(100,116,139,0.15)' };
+      const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B', OTHER: '#64748B' };
 
       html += `<div class="tt-day-card">
         <div class="tt-day-header">
@@ -998,13 +1000,13 @@ window.AttendApp = (function() {
           if (!sub) return;
           const typeLabel = AttendTimetable.SESSION_TYPE_LABELS[s.type];
           const batchNote = s.batch ? ` (${s.batch})` : '';
-          html += `<div class="tt-session" style="border-left-color:${sub.color};background:${typeColors[s.type]}">
-            <div class="tt-session-time">${s.start} – ${s.end}</div>
+          html += `<div class="tt-session" style="border-left-color:${sub.color};background:${typeColors[s.type] || 'rgba(100,116,139,0.15)'}">
+            <div class="tt-session-time">${_escapeHTML(s.start)} – ${_escapeHTML(s.end)}</div>
             <div class="tt-session-info">
-              <div class="tt-session-subj">${sub.name}</div>
-              <div class="tt-session-detail">${sub.code}${batchNote}</div>
+              <div class="tt-session-subj">${_escapeHTML(sub.name)}</div>
+              <div class="tt-session-detail">${_escapeHTML(sub.code)}${_escapeHTML(batchNote)}</div>
             </div>
-            <span class="tt-session-type" style="background:${typeBorderColors[s.type]}33;color:${typeBorderColors[s.type]}">${typeLabel}</span>
+            <span class="tt-session-type" style="background:${(typeBorderColors[s.type] || '#64748B')}33;color:${typeBorderColors[s.type] || '#64748B'}">${_escapeHTML(typeLabel || s.type)}</span>
           </div>`;
         });
       }
@@ -1029,7 +1031,7 @@ window.AttendApp = (function() {
     const sbn = document.getElementById('s-branch'); if (sbn) sbn.value = p.branch || '';
     const say = document.getElementById('s-admission-year'); if (say) say.value = p.admissionYear || '';
     const ssc = document.getElementById('s-scheme'); if (ssc) ssc.value = p.scheme || '';
-    const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || 'B1';
+    const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || '';
     const st = document.getElementById('s-target');if (st) st.value = target;
     const dt = document.getElementById('dark-toggle'); if (dt) dt.checked = theme === 'dark';
     const ac = _state.academicConfig || AttendTimetable.getAcademicConfig(p);
@@ -1283,6 +1285,31 @@ window.AttendApp = (function() {
       }
       _renderPolicyProfiles();
       toast('Profile saved. No saved policy matches this cohort; actual attendance tracking remains active.', 'info');
+    }
+  }
+
+  async function saveAcademicSemester() {
+    try {
+      const current = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+      const number = Number(document.getElementById('s-semester-number').value);
+      const name = document.getElementById('s-semester-name').value.trim();
+      const academicYear = document.getElementById('s-academic-year').value.trim();
+      const start = document.getElementById('s-semester-start').value;
+      const end = document.getElementById('s-semester-end').value;
+      if (!Number.isInteger(number) || number < 1 || number > 8) throw new Error('Semester number must be from 1 to 8.');
+      if (!name || !academicYear || !start || !end || end < start) throw new Error('Enter a valid semester name, academic year, and date range.');
+      const updated = JSON.parse(JSON.stringify(current));
+      updated.semester.number = number;
+      updated.semester.name = name;
+      updated.semester.id = 'semester-' + number + '-' + academicYear;
+      updated.semester.academicYear = academicYear;
+      updated.semester.start = start;
+      updated.semester.end = end;
+      await _commitAcademicConfig(updated);
+      await loadSettings();
+      toast('Semester details saved.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
     }
   }
 
@@ -1686,6 +1713,7 @@ window.AttendApp = (function() {
     previewOnboardingTimetable,
     previewAcademicImport,
     applyAcademicImport,
+    saveAcademicSemester,
     downloadTimetableTemplate,
     exportAcademicJSON,
     exportTimetableCSV,
