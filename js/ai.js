@@ -41,6 +41,7 @@ window.AttendAI = (function() {
     const semStartStr = AttendTimetable.SEMESTER.start;
     const pastEndStr = AttendUtils.dateToStr(pastEnd);
     const subjectRecords = allRecords.filter(r =>
+      AttendTimetable.isRecordInActiveSemester(r) &&
       r.subjectId === id &&
       r.date >= semStartStr &&
       r.date <= pastEndStr &&
@@ -57,6 +58,7 @@ window.AttendAI = (function() {
     const duty = attendance.rawOfficial;
 
     const futureCancelled = allRecords.filter(r =>
+      AttendTimetable.isRecordInActiveSemester(r) &&
       r.subjectId === id &&
       r.status === 'cancelled' &&
       r.date >= AttendUtils.dateToStr(futureStart) &&
@@ -226,6 +228,7 @@ window.AttendAI = (function() {
 
     const weekSessions = AttendTimetable.countSessionsForSubject(subjectId, monday, friday);
     const weekRecords = allRecords.filter(r =>
+      AttendTimetable.isRecordInActiveSemester(r) &&
       r.subjectId === subjectId &&
       r.date >= AttendUtils.dateToStr(monday) &&
       r.date <= AttendUtils.dateToStr(friday) &&
