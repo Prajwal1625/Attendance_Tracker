@@ -579,3 +579,22 @@
   .modal-footer { flex-direction: column; }
   .modal-footer .btn-ghost { margin-left: 0; }
 }
+
+
+/* Flexible policy attendance labels */
+.sc-actual {
+  font-size: 0.72rem;
+  color: var(--t3);
+  margin-top: -7px;
+  margin-bottom: 6px;
+}
+.sc-exception-note {
+  font-size: 0.7rem;
+  color: var(--warning);
+  margin: 2px 0 6px;
+}
+.ring-actual {
+  font-size: 0.62rem;
+  line-height: 1.2;
+  color: var(--t3);
+}
