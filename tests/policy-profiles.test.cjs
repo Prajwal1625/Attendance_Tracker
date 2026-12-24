@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 global.window = global.window || {};
 require('../js/attendance-policy.js');
+global.AttendPolicy = window.AttendPolicy;
 require('../js/policy-profiles.js');
 
 const Profiles = window.AttendPolicyProfiles;
@@ -84,7 +85,7 @@ test('blank programme, branch, scheme and admission years mean all cohorts in th
     scheme: '2022',
     admissionYear: 2021
   }), true);
-  assert.match(Profiles.describeScope(profile), /All programmes/);
+  assert.match(Profiles.describeScope(profile), /All admission years/);
 });
 
 test('converts a saved profile into an institution policy without claiming verification', () => {
