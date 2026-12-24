@@ -104,7 +104,7 @@ window.AttendDB = (function() {
    * Upsert an attendance record.
    * Status: 'present' | 'absent' | 'medical' | 'duty'
    */
-  async function upsertAttendance(dateStr, subjectId, sessionKey, status, note = '') {
+  async function upsertAttendance(dateStr, subjectId, sessionKey, status, note = '', metadata = {}) {
     return new Promise((resolve, reject) => {
       const tx    = _tx('attendance', 'readwrite');
       const store = tx.objectStore('attendance');
@@ -115,7 +115,8 @@ window.AttendDB = (function() {
         const existing = getReq.result;
         const record = {
           date: dateStr, subjectId, sessionKey, status, note,
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date().toISOString(),
+          ...(metadata && typeof metadata === 'object' ? metadata : {})
         };
         if (existing) {
           record.id = existing.id;
