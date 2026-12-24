@@ -214,6 +214,10 @@ test('Generalized onboarding saves student cohort and active semester configurat
 
 test('CSV timetable import is previewed before explicit application and preserves attendance history', async ({ page }) => {
   await launchApp(page);
+  const firstSession = page.locator('#mark-list .mark-item').first();
+  await firstSession.locator('.mark-btn.present').click();
+  const priorRecord = await page.evaluate(async () => (await window.AttendDB.getAllAttendance())[0]);
+  expect(priorRecord).toBeTruthy();
   await page.locator('#nav-settings').click();
 
   const csv = [
@@ -244,7 +248,9 @@ test('CSV timetable import is previewed before explicit application and preserve
   }));
   expect(saved.academic.subjects.map(subject => subject.id).sort()).toEqual(['CS101', 'MA101']);
   expect(saved.subjects.sort()).toEqual(['CS101', 'MA101']);
-  expect(saved.rows.length).toBeGreaterThanOrEqual(0);
+  expect(saved.rows).toHaveLength(1);
+  expect(saved.rows[0].id).toBe(priorRecord.id);
+  expect(saved.rows[0].status).toBe('present');
 });
 
 test('Invalid timetable CSV is rejected without changing the active timetable', async ({ page }) => {
