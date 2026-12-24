@@ -13,6 +13,7 @@ window.AttendApp = (function() {
     profile:          null,   // student identity and cohort fields
     academicConfig:   null,
     pendingAcademicConfig: null,
+    pendingAcademicConfigSource: null,
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
     policyProfiles:   [],
@@ -263,17 +264,21 @@ window.AttendApp = (function() {
       const selectedFile = await _readSelectedFile('onboard-timetable-file');
       const manualCSV = document.getElementById('onboard-timetable-csv').value.trim();
       let config;
+      let source = 'demo';
 
       if (selectedFile) {
         if (/\.json$/i.test(selectedFile.name)) {
+          source = 'json';
           config = AttendAcademics.parseAcademicConfig(selectedFile.text);
           config = _mergeStudentIntoAcademicConfig(config, profile);
         } else if (/\.csv$/i.test(selectedFile.name) || /\.txt$/i.test(selectedFile.name)) {
+          source = 'csv';
           config = AttendTimetableImport.parseCSVTimetable(selectedFile.text, { profile, semester });
         } else {
           throw new Error('Choose a .csv or .json timetable file.');
         }
       } else if (manualCSV) {
+        source = 'csv';
         config = AttendTimetableImport.parseCSVTimetable(manualCSV, { profile, semester });
       } else {
         config = AttendTimetable.getAcademicConfig(profile);
@@ -285,11 +290,13 @@ window.AttendApp = (function() {
       const validation = AttendAcademics.validateAcademicConfig(config);
       if (!validation.valid) throw new Error(validation.errors.join(' '));
       _state.pendingAcademicConfig = config;
+      _state.pendingAcademicConfigSource = source;
       _renderAcademicPreview('onboard-import-preview', config, validation.warnings);
       toast('Timetable validated. Review the preview before launching AttendAI.', 'success');
       return true;
     } catch (error) {
       _state.pendingAcademicConfig = null;
+      _state.pendingAcademicConfigSource = null;
       const preview = document.getElementById('onboard-import-preview');
       if (preview) {
         preview.textContent = error.message;
@@ -320,11 +327,13 @@ window.AttendApp = (function() {
     let profile;
     try {
       profile = _getOnboardingProfile();
-      if (!_state.pendingAcademicConfig && !(await previewOnboardingTimetable())) return;
+      if (!(await previewOnboardingTimetable())) return;
       const semester = _getOnboardingSemester();
       let config = _state.pendingAcademicConfig;
       config = _mergeStudentIntoAcademicConfig(config, profile);
-      config.semester = { ...config.semester, ...semester };
+      if (_state.pendingAcademicConfigSource !== 'json') {
+        config.semester = { ...config.semester, ...semester };
+      }
       config = AttendAcademics.normalizeAcademicConfig(config);
 
       await AttendDB.setSetting('profile', profile);
@@ -1337,6 +1346,7 @@ window.AttendApp = (function() {
     try {
       await _commitAcademicConfig(_state.pendingAcademicConfig);
       _state.pendingAcademicConfig = null;
+      _state.pendingAcademicConfigSource = null;
       await loadSettings();
       toast('Academic configuration applied. Existing attendance records were preserved.', 'success');
     } catch (error) {
