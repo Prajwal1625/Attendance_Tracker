@@ -167,3 +167,13 @@ test('policy has no partial attendance credit setting', () => {
   assert.equal(Object.prototype.hasOwnProperty.call(policy, 'partialAttendanceCredit'), false);
   assert.equal(Policy.validatePolicy(policy).valid, true);
 });
+
+test('late is not a separate attendance credit; the faculty outcome must be binary', () => {
+  const result = Policy.calculate([
+    { status: 'late' },
+    { status: 'present' }
+  ], 2);
+  assert.equal(result.actualAttended, 1);
+  assert.equal(result.actualConducted, 2);
+  assert.equal(result.actualPct, 50);
+});
