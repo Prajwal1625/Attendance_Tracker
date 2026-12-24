@@ -384,10 +384,17 @@
           </div>
 
           <div class="settings-card">
-            <h3 class="settings-title">🎯 Attendance Target</h3>
+            <h3 class="settings-title">🏫 Institution Attendance Policy</h3>
+            <p class="danger-desc">No institution policy is configured yet. AttendAI will track actual attendance and record genuine absence reasons without automatically converting them into attendance credit. Institution-specific adjustments will apply only after a policy is configured.</p>
+            <div class="toggle-desc">Medical, official-activity and emergency exceptions are currently marked as requiring institutional policy review.</div>
+          </div>
+
+          <div class="settings-card">
+            <h3 class="settings-title">🎯 Personal Planning Target</h3>
+            <p class="danger-desc">Used for your personal safe-absence and recovery estimates. It is not an institution's official minimum.</p>
             <div class="form-group">
-              <label class="form-label">Minimum Required (%)</label>
-              <input type="number" id="s-target" class="form-input" value="87" min="50" max="100">
+              <label class="form-label">Your target (%)</label>
+              <input type="number" id="s-target" class="form-input" value="87" min="0" max="100">
             </div>
             <button class="btn-primary" onclick="AttendApp.saveTarget()">Update Target</button>
           </div>
@@ -529,6 +536,47 @@
       <button class="btn-primary" onclick="AttendApp.saveOverride()">💾 Save Changes</button>
     </div>
 
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     ABSENCE REASON MODAL
+══════════════════════════════════════════════════════════════════ -->
+<div id="absence-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="absence-modal-heading">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 id="absence-modal-heading">Record absence</h3>
+      <button class="modal-close-btn" type="button" onclick="AttendApp.closeAbsenceModal()" aria-label="Close">✕</button>
+    </div>
+    <p class="modal-subhead">Record what happened. A reason or supporting document does not automatically grant attendance credit.</p>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label" for="absence-reason">Reason</label>
+        <select id="absence-reason" class="form-input">
+          <option value="medical">Medical reason</option>
+          <option value="official_activity">NSS / NCC / sports / official activity</option>
+          <option value="emergency">Emergency / unavoidable reason</option>
+          <option value="personal">Personal reason</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="absence-note">Additional details (optional)</label>
+        <textarea id="absence-note" class="form-input" rows="3" placeholder="Add a short note for your own records"></textarea>
+      </div>
+      <label class="toggle-row" for="absence-proof">
+        <span>
+          <span class="toggle-label">Supporting proof is available</span>
+          <span class="toggle-desc">You can provide it to your institution if requested.</span>
+        </span>
+        <input type="checkbox" id="absence-proof">
+      </label>
+      <p class="modal-subhead">Proof files are not uploaded in this version. Secure private document storage will be added before medical files can be stored in AttendAI.</p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-ghost" type="button" onclick="AttendApp.closeAbsenceModal()">Cancel</button>
+      <button class="btn-primary" type="button" onclick="AttendApp.saveAbsenceDetails()">Save absence</button>
+    </div>
   </div>
 </div>
 
