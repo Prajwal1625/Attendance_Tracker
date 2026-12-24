@@ -825,7 +825,7 @@ window.AttendApp = (function() {
     const target = _state.target;
     const theme  = _state.theme;
 
-    const si = document.getElementById('s-name');  if (si) si.value = p.name || '';
+    const sn = document.getElementById('s-name');  if (sn) sn.value = p.name || '';
     const su = document.getElementById('s-usn');   if (su) su.value = p.usn  || '';
     const si = document.getElementById('s-institution'); if (si) si.value = p.institutionName || '';
     const sp = document.getElementById('s-programme'); if (sp) sp.value = p.programme || '';
