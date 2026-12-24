@@ -4,6 +4,9 @@
 'use strict';
 
 window.AttendApp = (function() {
+  // A class has a binary attendance outcome. 'cancelled' means no class was held.
+  const SESSION_OUTCOMES = new Set(['present', 'absent', 'cancelled']);
+  const BULK_MARK_OUTCOMES = new Set(['present', 'absent']);
 
   /* ── STATE ─────────────────────────────────────────────────── */
   let _state = {
@@ -435,6 +438,10 @@ window.AttendApp = (function() {
   }
 
   async function quickMark(dateStr, subjectId, sessionKey, status) {
+    if (!SESSION_OUTCOMES.has(status)) {
+      toast('Choose Present, Absent, or Not Held.', 'warning');
+      return;
+    }
     if (status === 'absent') {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
@@ -594,6 +601,10 @@ window.AttendApp = (function() {
   }
 
   async function markSession(dateStr, subjectId, sessionKey, status) {
+    if (!SESSION_OUTCOMES.has(status)) {
+      toast('Choose Present, Absent, or Not Held.', 'warning');
+      return;
+    }
     if (status === 'absent') {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
@@ -613,6 +624,10 @@ window.AttendApp = (function() {
   }
 
   async function bulkMark(status) {
+    if (!BULK_MARK_OUTCOMES.has(status)) {
+      toast('Bulk marking supports Present or Absent only.', 'warning');
+      return;
+    }
     const dateStr  = AttendUtils.dateToStr(_state.markDate);
     // Use override sessions if active, otherwise fall back to timetable
     const override  = await AttendDB.getOverride(dateStr);
