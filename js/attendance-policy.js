@@ -236,6 +236,7 @@ window.AttendPolicy = (function () {
       potentialPct: potentialPct === null ? null : round(potentialPct, 2),
       potentialAvailable,
       potentialNeedsInstitutionPolicy: potential.unknown,
+      approvedNeedsInstitutionPolicy: approved.unknown,
       rawAbsent,
       rawMedical,
       rawOfficial,
