@@ -4,9 +4,11 @@ AttendAI is a browser-based attendance management application designed to help s
 
 ## Features
 
-- Student onboarding with profile and lab-batch selection.
-- Semester-specific subject and weekly timetable.
-- Daily attendance marking for Present, Absent, Medical Leave, and Duty Leave.
+- Institution-agnostic student onboarding with programme, branch, admission year, scheme, semester and optional batch/section.
+- Configurable semester, subject catalogue and weekly timetable for different colleges and academic programmes.
+- Validated timetable import from CSV or the full AttendAI JSON configuration format, with preview before applying.
+- Manual timetable entry using the downloadable CSV template; timetable CSV and full JSON configuration export.
+- Daily binary attendance marking: Present (1), Absent (0), or Not Held (excluded from the denominator).
 - Bulk attendance marking and editable daily schedule overrides.
 - Holiday management and configurable attendance targets.
 - Subject-level attendance summaries and shortage-risk alerts.
@@ -63,6 +65,8 @@ The `js/ai.js` module uses deterministic, rule-based calculations over attendanc
     ├── ai.js
     ├── charts.js
     ├── db.js
+    ├── academic-config.js
+    ├── timetable-import.js
     ├── timetable.js
     └── utils.js
 ```
@@ -71,18 +75,27 @@ The `js/ai.js` module uses deterministic, rule-based calculations over attendanc
 
 This is an independently developed academic/personal project. The repository documents the current implementation; individual features should be tested in the target browser before being treated as production-ready.
 
-## Academic configuration foundation
+## Generalized academic setup and timetable import
 
-The `js/academic-config.js` module defines a reusable, versioned academic configuration format for student profiles, programmes, semesters, subjects, weekly sessions, and holidays. It validates date/time formats, subject references, duplicate subject IDs, batch-aware timetable overlaps, and attendance target ranges.
+The onboarding flow captures the student's institution, programme, branch, admission year, scheme and optional batch/section, followed by semester number, academic year and date range. The active timetable is loaded from a validated academic configuration rather than being hard-wired to Semester VII.
 
-This is the data-model foundation for generalized student onboarding and timetable setup. The current screens still use the original Semester VII configuration; the generalized setup flow and timetable import UI are follow-on work. Timetable data should be reviewed and confirmed by the student before it is used for attendance calculations.
+Supported timetable inputs:
+- **CSV:** one row per scheduled class. Download the template from onboarding or **Settings → Academic Setup & Timetable**. Required columns are `day`, `subjectId`, `subjectName`, `start`, `end`; `sessionType` and `batch` are also supported. Optional subject details include short name, credits, faculty and subject type.
+- **JSON:** a full AttendAI academic configuration using the versioned schema in `js/academic-config.js`.
+- **Manual entry:** use the session builder to add weekday, subject, time, session type and optional batch rows, or paste rows in the CSV template format. All entries are validated before applying.
+
+Every import is parsed and validated before it can change the active timetable. Overlapping sessions are surfaced as warnings. Applying a new configuration does not erase existing attendance records. New records are tagged with the active cohort-scoped semester ID; analysis only uses records tagged for that semester, while legacy untagged records are retained through active semester date-range and session matching. Export a CSV or JSON backup before replacing the timetable.
+
+The bundled Semester VII timetable is retained as a clearly labelled demo/default for compatibility. It is not presented as the official timetable for another institution. Scanned timetable photos and Excel `.xlsx` workbooks are not parsed in this release; convert Excel files to CSV or enter the sessions using the template. Photo/OCR extraction requires a separate OCR or vision integration and a student review step.
+
+Academic configurations and attendance data are stored locally in IndexedDB. Cloud synchronisation and institution-managed timetable publishing are not included.
 
 ## Developer tests
 
 The academic configuration validator uses Node.js's built-in test runner and requires no package installation:
 
 ```bash
-node --test tests/academic-config.test.cjs
+node --test tests/academic-config.test.cjs tests/timetable-config.test.cjs tests/timetable-import.test.cjs
 ```
 
 GitHub Actions runs this test file on pushes and pull requests.

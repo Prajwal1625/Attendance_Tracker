@@ -10,7 +10,12 @@ window.AttendApp = (function() {
 
   /* ── STATE ─────────────────────────────────────────────────── */
   let _state = {
-    profile:          null,   // { name, usn, batch }
+    profile:          null,   // student identity and cohort fields
+    academicConfig:   null,
+    pendingAcademicConfig: null,
+    pendingAcademicConfigSource: null,
+    onboardManualRows: [],
+    settingsManualRows: [],
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
     policyProfiles:   [],
@@ -52,6 +57,23 @@ window.AttendApp = (function() {
       _setLoad('Loading profile…', 35);
       _state.profile  = await AttendDB.getSetting('profile');
       _state.target   = await AttendDB.getSetting('target', 87);
+
+      const savedAcademicConfig = await AttendDB.getSetting('academicConfig', null);
+      if (savedAcademicConfig) {
+        try {
+          _state.academicConfig = AttendAcademics.normalizeAcademicConfig(savedAcademicConfig);
+        } catch (configError) {
+          console.warn('[AttendAI] Saved academic configuration is invalid; using the bundled demo timetable.', configError);
+          _state.academicConfig = AttendTimetable.getAcademicConfig(_state.profile || {});
+          await AttendDB.setSetting('academicConfig', _state.academicConfig);
+        }
+      } else {
+        _state.academicConfig = AttendTimetable.getAcademicConfig(_state.profile || {});
+        if (_state.profile && _state.profile.name) {
+          await AttendDB.setSetting('academicConfig', _state.academicConfig);
+        }
+      }
+      AttendTimetable.setAcademicConfig(_state.academicConfig);
       _state.policyProfiles = AttendPolicyProfiles.sanitizeProfiles(
         await AttendDB.getSetting('attendancePolicyProfiles', [])
       );
@@ -76,15 +98,12 @@ window.AttendApp = (function() {
 
       _setLoad('Loading holidays…', 70);
       _state.holidays = await AttendDB.getHolidays();
-      AttendTimetable.setHolidays([
-        ...AttendTimetable.DEFAULT_HOLIDAYS,
-        ..._state.holidays
-      ]);
+      AttendTimetable.setHolidays(_state.holidays);
       const savedOverrides = await AttendDB.getAllOverrides();
       AttendTimetable.setOverrides(savedOverrides);
 
       _setLoad('Preparing AI engine…', 85);
-      if (_state.profile) AttendTimetable.setBatch(_state.profile.batch || 'B1');
+      AttendTimetable.setBatch(_state.profile && _state.profile.batch ? _state.profile.batch : _state.academicConfig.profile.batch);
 
       _setLoad('Ready!', 100);
       await _delay(450);
@@ -131,12 +150,87 @@ window.AttendApp = (function() {
     ).join('');
   }
 
-  function nextOnboardStep() {
+  function _getOnboardingProfile() {
     const name = document.getElementById('student-name').value.trim();
-    if (!name) { toast('Please enter your name', 'error'); return; }
-    document.getElementById('step-1').classList.add('hidden');
-    document.getElementById('step-2').classList.remove('hidden');
-    _renderSubjectChips();
+    const usn = document.getElementById('student-usn').value.trim();
+    const institutionName = document.getElementById('student-institution').value.trim();
+    const programme = document.getElementById('student-programme').value.trim();
+    const branch = document.getElementById('student-branch').value.trim();
+    const admissionYearText = document.getElementById('student-admission-year').value.trim();
+    const admissionYear = admissionYearText === '' ? null : Number(admissionYearText);
+    const scheme = document.getElementById('student-scheme').value.trim();
+    const batch = document.getElementById('student-batch').value.trim();
+
+    if (!name) throw new Error('Please enter your full name.');
+    if (!institutionName || !programme || !branch) {
+      throw new Error('Enter your institution, programme, and branch to set up your academic profile.');
+    }
+    if (admissionYear !== null && (!Number.isInteger(admissionYear) || admissionYear < 2000 || admissionYear > 2100)) {
+      throw new Error('Admission year must be a valid year from 2000 to 2100.');
+    }
+    return { name, usn, batch, institutionName, programme, branch, admissionYear, scheme };
+  }
+
+  function _makeSemesterId(number, academicYear, profile) {
+    const student = profile || _state.profile || {};
+    const scopeParts = [
+      student.institutionName || student.institution,
+      student.programme || student.program,
+      student.branch,
+      student.admissionYear,
+      student.scheme
+    ].filter(value => value !== undefined && value !== null && String(value).trim() !== '');
+    const scope = scopeParts.join('-').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 72) || 'student';
+    const year = String(academicYear || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return 'semester-' + number + '-' + year + '-' + scope;
+  }
+
+  function _getOnboardingSemester() {
+    const number = Number(document.getElementById('onboard-semester-number').value);
+    const name = document.getElementById('onboard-semester-name').value.trim();
+    const academicYear = document.getElementById('onboard-academic-year').value.trim();
+    const start = document.getElementById('onboard-semester-start').value;
+    const end = document.getElementById('onboard-semester-end').value;
+    const targetAttendance = Number(document.getElementById('onboard-target').value || 87);
+    if (!Number.isInteger(number) || number < 1 || number > 8) throw new Error('Semester number must be from 1 to 8.');
+    if (!name || !academicYear || !start || !end) throw new Error('Complete the semester name, academic year, and date range.');
+    if (end <= start) throw new Error('Semester end date must be after the start date.');
+    if (!Number.isFinite(targetAttendance) || targetAttendance < 50 || targetAttendance > 100) {
+      throw new Error('Personal planning target must be between 50 and 100%.');
+    }
+    return {
+      id: _makeSemesterId(number, academicYear, _getOnboardingProfile()),
+      number,
+      name,
+      academicYear,
+      start,
+      end,
+      targetAttendance
+    };
+  }
+
+  function nextOnboardStep() {
+    try {
+      _getOnboardingProfile();
+      document.getElementById('step-1').classList.add('hidden');
+      document.getElementById('step-2').classList.remove('hidden');
+      _renderSubjectChips();
+      const defaultSemester = AttendTimetable.SEMESTER;
+      const semesterName = document.getElementById('onboard-semester-name');
+      if (semesterName && !semesterName.dataset.initialized) {
+        semesterName.value = defaultSemester.name || 'Semester I';
+        document.getElementById('onboard-semester-number').value = defaultSemester.number || 7;
+        document.getElementById('onboard-academic-year').value = defaultSemester.academicYear || '2026-27';
+        document.getElementById('onboard-semester-start').value = defaultSemester.start;
+        document.getElementById('onboard-semester-end').value = defaultSemester.end;
+        semesterName.dataset.initialized = 'true';
+      }
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   }
 
   function prevOnboardStep() {
@@ -144,23 +238,238 @@ window.AttendApp = (function() {
     document.getElementById('step-1').classList.remove('hidden');
   }
 
+  async function _readSelectedFile(inputId) {
+    const input = document.getElementById(inputId);
+    const file = input && input.files && input.files[0];
+    if (!file) return null;
+    if (file.size > 2 * 1024 * 1024) throw new Error('Please keep timetable files under 2 MB.');
+    return { name: file.name, text: await file.text() };
+  }
+
+  function _manualRowsFor(scope) {
+    return scope === 'settings' ? _state.settingsManualRows : _state.onboardManualRows;
+  }
+
+  function _renderManualRows(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const container = document.getElementById(prefix + '-manual-rows');
+    if (!container) return;
+    const rows = _manualRowsFor(scope);
+    if (!rows.length) {
+      container.textContent = 'No manually added sessions yet.';
+      return;
+    }
+    container.innerHTML = rows.map((row, index) =>
+      '<div class="manual-row-chip"><span><strong>' + (index + 1) + '. ' +
+      _escapeHTML(row.day) + ' · ' + _escapeHTML(row.subjectId) + '</strong>' +
+      '<small>' + _escapeHTML(row.subjectName) + ' · ' + _escapeHTML(row.start) + '–' +
+      _escapeHTML(row.end) + ' · ' + _escapeHTML(row.sessionType) +
+      (row.batch ? ' · ' + _escapeHTML(row.batch) : '') + '</small></span></div>'
+    ).join('');
+  }
+
+  function addManualTimetableRow(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const field = name => document.getElementById(prefix + '-manual-' + name);
+    try {
+      const subjectId = field('subject-id').value.trim();
+      const subjectName = field('subject-name').value.trim();
+      const start = field('start').value;
+      const end = field('end').value;
+      const creditsText = field('credits').value.trim();
+      const credits = creditsText === '' ? 0 : Number(creditsText);
+      if (!subjectId || !subjectName) throw new Error('Enter both subject code and subject name.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) {
+        throw new Error('Enter valid 24-hour start and end times; end must be later.');
+      }
+      if (!Number.isFinite(credits) || credits < 0 || credits > 30) {
+        throw new Error('Credits must be a number from 0 to 30.');
+      }
+      const row = {
+        day: field('day').value,
+        subjectId,
+        subjectName,
+        shortName: field('short-name').value.trim(),
+        credits,
+        faculty: field('faculty').value.trim(),
+        subjectType: field('subject-type').value,
+        start,
+        end,
+        sessionType: field('session-type').value,
+        batch: field('batch').value.trim()
+      };
+      if (!row.day) throw new Error('Choose a weekday.');
+      _manualRowsFor(scope).push(row);
+      field('subject-id').value = '';
+      field('subject-name').value = '';
+      field('short-name').value = '';
+      field('start').value = '';
+      field('end').value = '';
+      _renderManualRows(scope);
+      toast('Session added. Add the remaining slots, then validate the timetable.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  function clearManualTimetableRows(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    _manualRowsFor(scope).length = 0;
+    _renderManualRows(scope);
+    const preview = document.getElementById(prefix === 'settings' ? 'academic-import-preview' : 'onboard-import-preview');
+    if (preview) preview.classList.add('hidden');
+  }
+
+  function _manualRowsCSV(scope) {
+    const rows = _manualRowsFor(scope);
+    return rows.length ? AttendTimetableImport.rowsToCSV(rows) : '';
+  }
+
+  function _mergeStudentIntoAcademicConfig(config, profile) {
+    const copy = JSON.parse(JSON.stringify(config));
+    copy.semester.id = _makeSemesterId(copy.semester.number, copy.semester.academicYear, profile);
+    copy.profile = {
+      ...copy.profile,
+      id: profile.usn || copy.profile.id || 'student-profile',
+      name: profile.name,
+      usn: profile.usn || '',
+      institution: profile.institutionName,
+      program: profile.programme,
+      branch: profile.branch,
+      scheme: profile.scheme || '',
+      batch: profile.batch || '',
+      admissionYear: profile.admissionYear
+    };
+    return AttendAcademics.normalizeAcademicConfig(copy);
+  }
+
+  function _renderAcademicPreview(elementId, config, warnings) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const summary = AttendTimetableImport.summarize(config);
+    const warningMarkup = (warnings || []).length
+      ? '<ul class="import-warning-list">' + warnings.map(item => '<li>' + _escapeHTML(item) + '</li>').join('') + '</ul>'
+      : '<p class="import-valid-note">No timetable overlap warnings detected.</p>';
+    el.innerHTML =
+      '<div class="import-preview-card">' +
+        '<strong>' + _escapeHTML(summary.semester) + ' · ' + _escapeHTML(summary.academicYear) + '</strong>' +
+        '<span>' + _escapeHTML(summary.institution) + ' · ' + _escapeHTML(summary.programme) + ' · ' + _escapeHTML(summary.branch) + '</span>' +
+        '<span>' + summary.subjectCount + ' subjects · ' + summary.sessionCount + ' weekly sessions · ' + summary.dayCount + ' teaching days</span>' +
+        warningMarkup +
+      '</div>';
+    el.classList.remove('hidden');
+  }
+
+  async function previewOnboardingTimetable() {
+    try {
+      const profile = _getOnboardingProfile();
+      const semester = _getOnboardingSemester();
+      const selectedFile = await _readSelectedFile('onboard-timetable-file');
+      const pastedCSV = document.getElementById('onboard-timetable-csv').value.trim();
+      const manualCSV = pastedCSV || _manualRowsCSV('onboarding');
+      let config;
+      let source = 'demo';
+
+      if (selectedFile) {
+        if (/\.json$/i.test(selectedFile.name)) {
+          source = 'json';
+          config = AttendAcademics.parseAcademicConfig(selectedFile.text);
+          config = _mergeStudentIntoAcademicConfig(config, profile);
+        } else if (/\.csv$/i.test(selectedFile.name) || /\.txt$/i.test(selectedFile.name)) {
+          source = 'csv';
+          config = AttendTimetableImport.parseCSVTimetable(selectedFile.text, { profile, semester });
+        } else {
+          throw new Error('Choose a .csv or .json timetable file.');
+        }
+      } else if (manualCSV) {
+        source = pastedCSV ? 'csv' : 'manual';
+        config = AttendTimetableImport.parseCSVTimetable(manualCSV, { profile, semester });
+      } else {
+        const demoToggle = document.getElementById('onboard-use-demo');
+        if (!demoToggle || !demoToggle.checked) throw new Error('Choose a timetable CSV/JSON file, paste timetable rows, or select the demo timetable.');
+        config = AttendTimetable.getAcademicConfig(profile);
+        config = _mergeStudentIntoAcademicConfig(config, profile);
+        config.semester = { ...config.semester, ...semester };
+        config = AttendAcademics.normalizeAcademicConfig(config);
+      }
+
+      const validation = AttendAcademics.validateAcademicConfig(config);
+      if (!validation.valid) throw new Error(validation.errors.join(' '));
+      _state.pendingAcademicConfig = config;
+      _state.pendingAcademicConfigSource = source;
+      _renderAcademicPreview('onboard-import-preview', config, validation.warnings);
+      toast('Timetable validated. Review the preview before launching AttendAI.', 'success');
+      return true;
+    } catch (error) {
+      _state.pendingAcademicConfig = null;
+      _state.pendingAcademicConfigSource = null;
+      const preview = document.getElementById('onboard-import-preview');
+      if (preview) {
+        preview.textContent = error.message;
+        preview.classList.remove('hidden');
+      }
+      toast(error.message, 'error');
+      return false;
+    }
+  }
+
+  async function _commitAcademicConfig(config) {
+    const normalized = AttendAcademics.normalizeAcademicConfig(config);
+    AttendTimetable.setAcademicConfig(normalized);
+    AttendTimetable.setBatch(_state.profile && _state.profile.batch ? _state.profile.batch : normalized.profile.batch);
+    await AttendDB.setSetting('academicConfig', normalized);
+    _state.academicConfig = normalized;
+    AttendTimetable.setHolidays(_state.holidays || []);
+    _updateSidebarStudent();
+    _updateSemesterProgress();
+    _state.allRecords = await AttendDB.getAllAttendance();
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
+    await loadDashboard();
+    loadTimetable();
+    return normalized;
+  }
+
   async function completeOnboarding() {
-    const name  = document.getElementById('student-name').value.trim();
-    const usn   = document.getElementById('student-usn').value.trim();
-    const batch = document.querySelector('input[name="batch"]:checked').value;
-    if (!name) { toast('Please enter your name', 'error'); return; }
+    let profile;
+    try {
+      profile = _getOnboardingProfile();
+      if (!(await previewOnboardingTimetable())) return;
+      const semester = _getOnboardingSemester();
+      let config = _state.pendingAcademicConfig;
+      config = _mergeStudentIntoAcademicConfig(config, profile);
+      if (_state.pendingAcademicConfigSource !== 'json') {
+        config.semester = { ...config.semester, ...semester };
+      }
+      config = AttendAcademics.normalizeAcademicConfig(config);
 
-    const profile = { name, usn, batch };
-    await AttendDB.setSetting('profile', profile);
-    await AttendDB.setSetting('target', 87);
-    await AttendDB.setSetting('theme', 'dark');
+      await AttendDB.setSetting('profile', profile);
+      await AttendDB.setSetting('target', semester.targetAttendance);
+      await AttendDB.setSetting('theme', 'dark');
+      _state.profile = profile;
+      _state.target = semester.targetAttendance;
 
-    _state.profile = profile;
-    _state.target  = 87;
-    AttendTimetable.setBatch(batch);
+      const matchingPolicies = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
+      if (matchingPolicies.length === 1) {
+        await _activatePolicyProfile(matchingPolicies[0]);
+      } else {
+        const activePolicy = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+        if (activePolicy && !AttendPolicyProfiles.matchesStudent(activePolicy, profile)) {
+          await _deactivatePolicyProfile();
+        }
+      }
 
-    document.getElementById('onboarding').classList.add('hidden');
-    _showApp();
+      if (_state.policy) {
+        _state.policy.personalTarget = _state.target;
+        await AttendDB.setSetting('attendancePolicy', _state.policy);
+      }
+      _state.academicConfig = config;
+      await _commitAcademicConfig(config);
+
+      document.getElementById('onboarding').classList.add('hidden');
+      _showApp();
+    } catch (error) {
+      toast(error.message, 'error');
+    }
   }
 
   /* ── APP BOOTSTRAP ─────────────────────────────────────────── */
@@ -225,7 +534,7 @@ window.AttendApp = (function() {
       mark:'Record daily class attendance',
       subjects:'Subject-wise breakdown',
       analytics:'Trends & insights',
-      timetable:'Semester VII schedule',
+      timetable:(AttendTimetable.SEMESTER.name || 'Semester') + ' schedule',
       settings:'Preferences & data'
     };
     document.getElementById('page-heading').textContent = titles[page] || page;
@@ -286,17 +595,32 @@ window.AttendApp = (function() {
     const ltr = (p.name || 'S')[0].toUpperCase();
     if (av) av.textContent = ltr;
     if (nm) nm.textContent = p.name || 'Student';
-    if (mt) mt.textContent = `Batch ${p.batch || 'B1'} · Sem VII`;
+    const semesterName = AttendTimetable.SEMESTER.name || 'Semester';
+    const batchLabel = p.batch ? 'Batch ' + p.batch + ' · ' : '';
+    if (mt) mt.textContent = batchLabel + semesterName;
   }
   function _updateSemesterProgress() {
     const start = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
     const end   = AttendUtils.strToDate(AttendTimetable.SEMESTER.end);
     const now   = new Date();
     const pct   = AttendUtils.clamp(((now - start) / (end - start)) * 100, 0, 100);
+    const semester = AttendTimetable.SEMESTER;
+    document.title = 'AttendAI — Smart Attendance Tracker · ' + (semester.name || 'Semester');
+    const comparisonMeta = document.getElementById('comparison-meta');
+    if (comparisonMeta) comparisonMeta.textContent = 'Current semester · ' + _getPlanningTarget() + '% planning threshold shown';
+    const calendarMeta = document.getElementById('calendar-period-meta');
+    if (calendarMeta) calendarMeta.textContent = (semester.name || 'Semester') + ' · ' +
+      semester.start + ' to ' + semester.end;
     const fill  = document.getElementById('sem-fill');
     const pctEl = document.getElementById('sem-pct');
     if (fill)  fill.style.width = pct.toFixed(1) + '%';
     if (pctEl) pctEl.textContent = pct.toFixed(0) + '%';
+    const dates = document.getElementById('sem-dates');
+    if (dates) {
+      const startLabel = start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      const endLabel = end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      dates.textContent = startLabel + ' → ' + endLabel;
+    }
   }
 
   /* ── DASHBOARD ──────────────────────────────────────────────── */
@@ -480,7 +804,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     _state.allRecords = await AttendDB.getAllAttendance();
     const today = new Date(); today.setHours(0,0,0,0);
     const todayStr = AttendUtils.dateToStr(today);
@@ -609,6 +933,7 @@ window.AttendApp = (function() {
     await AttendDB.upsertAttendance(
       draft.dateStr, draft.subjectId, draft.sessionKey, 'absent', note,
       {
+        semesterId: AttendTimetable.SEMESTER.id,
         absenceReason: reason,
         absenceNote: note,
         proofStatus: proofAvailable ? 'available' : 'not_provided',
@@ -643,7 +968,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
     _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
@@ -669,7 +994,7 @@ window.AttendApp = (function() {
       ? override
       : AttendTimetable.getSessionsForDate(_state.markDate);
     for (const s of sessions) {
-      await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status);
+      await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     }
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
@@ -765,26 +1090,28 @@ window.AttendApp = (function() {
     const el = document.getElementById('timetable-container');
     if (!el) return;
 
-    const batch    = _state.profile ? _state.profile.batch : 'B1';
-    const dayNums  = [1,2,3,4,5];
-    const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
+    const batch = _state.profile ? _state.profile.batch : '';
+    const dayNums = [1, 2, 3, 4, 5, 6, 0];
+    const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const semester = AttendTimetable.SEMESTER;
 
-    let html = `<div class="tt-legend">
-      <h3>📅 Semester VII Timetable — Section A · Batch ${batch}</h3>
-      <div class="tt-subj-chips">
-        ${AttendTimetable.SUBJECTS.map(s =>
-          `<span class="chip" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.code}: ${s.shortName}</span>`
-        ).join('')}
-      </div>
-    </div>
-    <div class="tt-days-grid">`;
+    let html = '<div class="tt-legend">' +
+      '<h3>📅 ' + _escapeHTML(semester.name || 'Semester Timetable') +
+      (semester.section ? ' · Section ' + _escapeHTML(semester.section) : '') +
+      (batch ? ' · Batch ' + _escapeHTML(batch) : '') + '</h3>' +
+      '<div class="tt-subj-chips">' +
+      AttendTimetable.SUBJECTS.map(s =>
+        '<span class="chip" style="background:' + s.color + '22;color:' + s.color + ';border:1px solid ' + s.color + '44">' +
+        _escapeHTML(s.code) + ': ' + _escapeHTML(s.shortName) + '</span>'
+      ).join('') +
+    '</div></div><div class="tt-days-grid">';
 
+    /* Render all seven weekdays from a known Monday so imported day keys are reliable. */
     dayNums.forEach((dn, i) => {
-      const dummy    = new Date(2026, 6, 20 + i); // Jul 20 = Mon
-      const sessions = AttendTimetable.getSessionsForDate(dummy);
+      const sessions = AttendTimetable.getSessionsForDay(dn);
 
-      const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)' };
-      const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B' };
+      const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)', OTHER: 'rgba(100,116,139,0.15)' };
+      const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B', OTHER: '#64748B' };
 
       html += `<div class="tt-day-card">
         <div class="tt-day-header">
@@ -801,13 +1128,13 @@ window.AttendApp = (function() {
           if (!sub) return;
           const typeLabel = AttendTimetable.SESSION_TYPE_LABELS[s.type];
           const batchNote = s.batch ? ` (${s.batch})` : '';
-          html += `<div class="tt-session" style="border-left-color:${sub.color};background:${typeColors[s.type]}">
-            <div class="tt-session-time">${s.start} – ${s.end}</div>
+          html += `<div class="tt-session" style="border-left-color:${sub.color};background:${typeColors[s.type] || 'rgba(100,116,139,0.15)'}">
+            <div class="tt-session-time">${_escapeHTML(s.start)} – ${_escapeHTML(s.end)}</div>
             <div class="tt-session-info">
-              <div class="tt-session-subj">${sub.name}</div>
-              <div class="tt-session-detail">${sub.code}${batchNote}</div>
+              <div class="tt-session-subj">${_escapeHTML(sub.name)}</div>
+              <div class="tt-session-detail">${_escapeHTML(sub.code)}${_escapeHTML(batchNote)}</div>
             </div>
-            <span class="tt-session-type" style="background:${typeBorderColors[s.type]}33;color:${typeBorderColors[s.type]}">${typeLabel}</span>
+            <span class="tt-session-type" style="background:${(typeBorderColors[s.type] || '#64748B')}33;color:${typeBorderColors[s.type] || '#64748B'}">${_escapeHTML(typeLabel || s.type)}</span>
           </div>`;
         });
       }
@@ -832,9 +1159,21 @@ window.AttendApp = (function() {
     const sbn = document.getElementById('s-branch'); if (sbn) sbn.value = p.branch || '';
     const say = document.getElementById('s-admission-year'); if (say) say.value = p.admissionYear || '';
     const ssc = document.getElementById('s-scheme'); if (ssc) ssc.value = p.scheme || '';
-    const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || 'B1';
+    const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || '';
     const st = document.getElementById('s-target');if (st) st.value = target;
     const dt = document.getElementById('dark-toggle'); if (dt) dt.checked = theme === 'dark';
+    const ac = _state.academicConfig || AttendTimetable.getAcademicConfig(p);
+    const semNum = document.getElementById('s-semester-number'); if (semNum) semNum.value = ac.semester.number;
+    const semName = document.getElementById('s-semester-name'); if (semName) semName.value = ac.semester.name;
+    const semYear = document.getElementById('s-academic-year'); if (semYear) semYear.value = ac.semester.academicYear;
+    const semStart = document.getElementById('s-semester-start'); if (semStart) semStart.value = ac.semester.start;
+    const semEnd = document.getElementById('s-semester-end'); if (semEnd) semEnd.value = ac.semester.end;
+    const semSummary = document.getElementById('active-academic-summary');
+    if (semSummary) {
+      const summary = AttendTimetableImport.summarize(ac);
+      semSummary.textContent = summary.semester + ' · ' + summary.academicYear + ' · ' +
+        summary.subjectCount + ' subjects · ' + summary.sessionCount + ' weekly sessions';
+    }
 
     // Load holidays and institution policy profiles
     _state.holidays = await AttendDB.getHolidays();
@@ -1039,7 +1378,25 @@ window.AttendApp = (function() {
     await AttendDB.setSetting('profile', profile);
     _state.profile = profile;
     AttendTimetable.setBatch(batch);
+    if (_state.academicConfig) {
+      const updatedConfig = JSON.parse(JSON.stringify(_state.academicConfig));
+      updatedConfig.profile.name = name;
+      updatedConfig.profile.usn = usn;
+      updatedConfig.profile.institution = institutionName || updatedConfig.profile.institution;
+      updatedConfig.profile.program = programme || updatedConfig.profile.program;
+      updatedConfig.profile.branch = branch || updatedConfig.profile.branch;
+      updatedConfig.profile.admissionYear = admissionYear;
+      updatedConfig.profile.scheme = scheme;
+      updatedConfig.profile.batch = batch || '';
+      updatedConfig.semester.id = _makeSemesterId(updatedConfig.semester.number, updatedConfig.semester.academicYear, profile);
+      _state.academicConfig = AttendAcademics.normalizeAcademicConfig(updatedConfig);
+      await AttendDB.setSetting('academicConfig', _state.academicConfig);
+      AttendTimetable.setAcademicConfig(_state.academicConfig);
+      AttendTimetable.setBatch(batch);
+    }
     _updateSidebarStudent();
+    await loadDashboard();
+    loadTimetable();
 
     const matches = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
     if (matches.length === 1) {
@@ -1060,6 +1417,130 @@ window.AttendApp = (function() {
       _renderPolicyProfiles();
       toast('Profile saved. No saved policy matches this cohort; actual attendance tracking remains active.', 'info');
     }
+  }
+
+  async function saveAcademicSemester() {
+    try {
+      const current = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+      const number = Number(document.getElementById('s-semester-number').value);
+      const name = document.getElementById('s-semester-name').value.trim();
+      const academicYear = document.getElementById('s-academic-year').value.trim();
+      const start = document.getElementById('s-semester-start').value;
+      const end = document.getElementById('s-semester-end').value;
+      if (!Number.isInteger(number) || number < 1 || number > 8) throw new Error('Semester number must be from 1 to 8.');
+      if (!name || !academicYear || !start || !end || end <= start) throw new Error('Enter a valid semester name, academic year, and date range.');
+      const updated = JSON.parse(JSON.stringify(current));
+      updated.semester.number = number;
+      updated.semester.name = name;
+      updated.semester.id = _makeSemesterId(number, academicYear, _state.profile || {});
+      updated.semester.academicYear = academicYear;
+      updated.semester.start = start;
+      updated.semester.end = end;
+      await _commitAcademicConfig(updated);
+      await loadSettings();
+      toast('Semester details saved.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  async function previewAcademicImport() {
+    try {
+      const selectedFile = await _readSelectedFile('academic-import-file');
+      const pastedCSV = document.getElementById('academic-manual-csv').value.trim();
+      const manualCSV = pastedCSV || _manualRowsCSV('settings');
+      if (!selectedFile && !manualCSV) throw new Error('Choose a CSV/JSON file, paste timetable rows, or add sessions manually.');
+
+      let config;
+      if (selectedFile && /\.json$/i.test(selectedFile.name)) {
+        config = AttendAcademics.parseAcademicConfig(selectedFile.text);
+      } else if (selectedFile && (/\.csv$/i.test(selectedFile.name) || /\.txt$/i.test(selectedFile.name))) {
+        const active = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+        config = AttendTimetableImport.parseCSVTimetable(selectedFile.text, {
+          profile: _state.profile || {},
+          semester: active.semester,
+          holidays: active.holidays
+        });
+      } else if (manualCSV) {
+        source = pastedCSV ? 'csv' : 'manual';
+        const active = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+        config = AttendTimetableImport.parseCSVTimetable(manualCSV, {
+          profile: _state.profile || {},
+          semester: active.semester,
+          holidays: active.holidays
+        });
+      } else {
+        throw new Error('Choose a .csv or .json timetable file.');
+      }
+
+      if (_state.profile) config = _mergeStudentIntoAcademicConfig(config, _state.profile);
+      const validation = AttendAcademics.validateAcademicConfig(config);
+      if (!validation.valid) throw new Error(validation.errors.join(' '));
+      _state.pendingAcademicConfig = config;
+      _renderAcademicPreview('academic-import-preview', config, validation.warnings);
+      toast('Import validated. Review the preview, then apply it explicitly.', 'success');
+      return true;
+    } catch (error) {
+      _state.pendingAcademicConfig = null;
+      const preview = document.getElementById('academic-import-preview');
+      if (preview) {
+        preview.textContent = error.message;
+        preview.classList.remove('hidden');
+      }
+      toast(error.message, 'error');
+      return false;
+    }
+  }
+
+  async function applyAcademicImport() {
+    if (!_state.pendingAcademicConfig) {
+      toast('Validate an import before applying it.', 'error');
+      return;
+    }
+    const summary = AttendTimetableImport.summarize(_state.pendingAcademicConfig);
+    const confirmed = window.confirm(
+      'Replace the active timetable with ' + summary.semester + '? Attendance records are not deleted, ' +
+      'but records that no longer match this timetable will not be included in current calculations. Export your data first if needed.'
+    );
+    if (!confirmed) return;
+    try {
+      await _commitAcademicConfig(_state.pendingAcademicConfig);
+      _state.pendingAcademicConfig = null;
+      _state.pendingAcademicConfigSource = null;
+      _state.settingsManualRows.length = 0;
+      _renderManualRows('settings');
+      await loadSettings();
+      toast('Academic configuration applied. Existing attendance records were preserved.', 'success');
+    } catch (error) {
+      toast('Could not apply timetable: ' + error.message, 'error');
+    }
+  }
+
+  function downloadTextFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  function downloadTimetableTemplate() {
+    downloadTextFile('attendai-timetable-template.csv', AttendTimetableImport.templateCSV(), 'text/csv;charset=utf-8');
+  }
+
+  function exportAcademicJSON() {
+    const config = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+    const json = AttendAcademics.exportAcademicConfig(config);
+    downloadTextFile('attendai-academic-configuration.json', json, 'application/json;charset=utf-8');
+  }
+
+  function exportTimetableCSV() {
+    const config = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
+    downloadTextFile('attendai-timetable.csv', AttendTimetableImport.exportCSV(config), 'text/csv;charset=utf-8');
   }
 
   async function saveTarget() {
@@ -1364,6 +1845,15 @@ window.AttendApp = (function() {
     nextOnboardStep,
     prevOnboardStep,
     completeOnboarding,
+    previewOnboardingTimetable,
+    previewAcademicImport,
+    addManualTimetableRow,
+    clearManualTimetableRows,
+    applyAcademicImport,
+    saveAcademicSemester,
+    downloadTimetableTemplate,
+    exportAcademicJSON,
+    exportTimetableCSV,
     loadDashboard,
     loadMarkPage,
     loadSubjects,

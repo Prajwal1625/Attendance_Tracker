@@ -115,6 +115,7 @@ window.AttendCharts = (function() {
     const clr = _colors();
     const subjects = AttendTimetable.SUBJECTS;
     const validRecords = allRecords.filter(r =>
+      AttendTimetable.isRecordInActiveSemester(r) &&
       AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     );
     const semStart = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
@@ -304,6 +305,7 @@ window.AttendCharts = (function() {
 
     // Ignore attendance records for sessions removed from the active timetable.
     const validRecords = allRecords.filter(r =>
+      AttendTimetable.isRecordInActiveSemester(r) &&
       AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     );
 
