@@ -86,3 +86,26 @@ node --test tests/academic-config.test.cjs
 ```
 
 GitHub Actions runs this test file on pushes and pull requests.
+
+## Flexible attendance and institution policies
+
+The attendance policy engine is institution-agnostic and does not hard-code VTU or any universal condonation limit. It keeps these concepts separate:
+
+- **Actual attendance:** each conducted class is binary — Present (1) or Absent (0). Sessions marked as not held are excluded from the denominator. Late arrival or early departure follows the outcome recorded by the faculty.
+- **Policy-recognized attendance:** applies an institutional adjustment only when the configured policy defines that adjustment and the exception has been marked approved.
+- **Potential adjustment:** a what-if estimate for submitted / under-review exceptions only when the policy explicitly defines how approval would affect the calculation. If the institution's rule is unknown, AttendAI does not invent a percentage.
+- **Personal planning target:** a student-selected target used for safe-absence and recovery estimates; it is not represented as the institution's official minimum.
+
+New absence records can store a reason, an indication that proof is available, and a self-recorded submission/review status. These statuses are not institution-verified. Existing legacy `medical` and `duty` entries retain their previous credited treatment for backward compatibility.
+
+Supporting documents are not uploaded in this version. Secure private storage and an institution verification workflow are required before sensitive medical documents are accepted.
+
+### Binary session outcomes
+
+Each conducted class is recorded as exactly one of:
+
+- **Present (1):** the student was allowed and recorded as attending.
+- **Absent (0):** the student did not attend or was not allowed to attend. Medical, NSS, NCC, sports, emergency and other reasons are metadata attached to this absence; they are not separate attendance statuses.
+- **Not Held:** the class did not take place and is excluded from the conducted-session denominator.
+
+Late arrival or leaving early is not a separate attendance value. The faculty's decision is recorded as Present or Absent. New database writes reject fractional or unsupported attendance statuses. Legacy `partial` and `late` records, if present, are treated as full absences; historical `medical` and `duty` records retain their older full-credit interpretation for backward compatibility.

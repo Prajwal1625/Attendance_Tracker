@@ -4,11 +4,16 @@
 'use strict';
 
 window.AttendApp = (function() {
+  // A class has a binary attendance outcome. 'cancelled' means no class was held.
+  const SESSION_OUTCOMES = new Set(['present', 'absent', 'cancelled']);
+  const BULK_MARK_OUTCOMES = new Set(['present', 'absent']);
 
   /* ── STATE ─────────────────────────────────────────────────── */
   let _state = {
     profile:          null,   // { name, usn, batch }
-    target:           87,
+    target:           87,     // Personal planning target; not an institution rule
+    policy:           null,
+    absenceDraft:     null,
     theme:            'dark',
     allRecords:       [],
     holidays:         [],
@@ -29,6 +34,9 @@ window.AttendApp = (function() {
       _setLoad('Loading profile…', 35);
       _state.profile  = await AttendDB.getSetting('profile');
       _state.target   = await AttendDB.getSetting('target', 87);
+      _state.policy   = AttendPolicy.normalizePolicy(
+        await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy())
+      );
       _state.theme    = await AttendDB.getSetting('theme', 'dark');
 
       _setLoad('Loading attendance data…', 55);
@@ -262,7 +270,7 @@ window.AttendApp = (function() {
   /* ── DASHBOARD ──────────────────────────────────────────────── */
   async function loadDashboard() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     // Greeting
     const p = _state.profile || {};
@@ -282,6 +290,8 @@ window.AttendApp = (function() {
       _state.target
     );
     document.getElementById('overall-pct-text').textContent = AttendUtils.fmtPct(overall.overallPct);
+    const actualText = document.getElementById('overall-actual-text');
+    if (actualText) actualText.textContent = 'Actual: ' + AttendUtils.fmtPct(overall.overallActualPct);
 
     // AI Alert banner
     _renderAlertBanner(_state.analyses);
@@ -327,7 +337,7 @@ window.AttendApp = (function() {
       banner.innerHTML = `<div class="banner-icon">✅</div>
         <div class="banner-content">
           <strong>All subjects on track!</strong>
-          <p>Keep it up — you are maintaining ${_state.target}%+ in all subjects.</p>
+          <p>Keep it up — you are maintaining your ${_state.target}% personal planning target.</p>
         </div>`;
       banner.classList.remove('hidden');
     } else {
@@ -366,6 +376,11 @@ window.AttendApp = (function() {
         </div>
         <div class="sc-name">${sub.name}</div>
         <div class="sc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+        <div class="sc-actual">Actual: ${analysis.actualPct !== null ? analysis.actualPct.toFixed(1)+'%' : '--%'}</div>
+        ${analysis.potentialAvailable && analysis.potentialPct !== null ? `<div class="sc-exception-note">Potential if approved: ${analysis.potentialPct.toFixed(1)}% — not guaranteed</div>` : ''}
+        ${analysis.pendingExceptions > 0 && analysis.potentialNeedsInstitutionPolicy ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) awaiting institution policy review</div>` : ''}
+        ${analysis.pendingExceptions > 0 && !analysis.potentialNeedsInstitutionPolicy && !analysis.potentialAvailable ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) pending review</div>` : ''}
+        ${analysis.approvedNeedsInstitutionPolicy ? `<div class="sc-exception-note">Approved exception recorded; institution policy mapping is needed</div>` : ''}
         <div class="sc-bar">
           <div class="sc-bar-fill" style="width:${barWidth}%;background:${color}"></div>
           <div class="sc-bar-target" style="left:${targetLeft}%"></div>
@@ -396,8 +411,9 @@ window.AttendApp = (function() {
       const rec = dayRecs.find(r => r.sessionKey === s.key);
       const status = rec ? rec.status : null;
 
-      const isP = status === 'present', isA = status === 'absent',
-            isM = status === 'medical', isD = status === 'duty';
+      const isP = status === 'present' || status === 'medical' || status === 'duty';
+      const isA = status === 'absent';
+      const isD = status === 'cancelled';
 
       return `<div class="today-class">
         <div class="tc-time-col">
@@ -412,18 +428,24 @@ window.AttendApp = (function() {
         <div class="tc-quick-mark">
           <button class="qm-btn ${isP?'p-active':''}" title="Present"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','present')">✓</button>
-          <button class="qm-btn ${isA?'a-active':''}" title="Absent"
+          <button class="qm-btn ${isA?'a-active':''}" title="Absent — add a reason"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','absent')">✗</button>
-          <button class="qm-btn ${isM?'m-active':''}" title="Medical"
-            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','medical')">🏥</button>
-          <button class="qm-btn ${isD?'d-active':''}" title="Duty Leave"
-            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','duty')">📋</button>
+          <button class="qm-btn ${isD?'d-active':''}" title="Class was not held"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
       </div>`;
     }).join('');
   }
 
   async function quickMark(dateStr, subjectId, sessionKey, status) {
+    if (!SESSION_OUTCOMES.has(status)) {
+      toast('Choose Present, Absent, or Not Held.', 'warning');
+      return;
+    }
+    if (status === 'absent') {
+      openAbsenceModal(dateStr, subjectId, sessionKey);
+      return;
+    }
     await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     const today = new Date(); today.setHours(0,0,0,0);
@@ -433,12 +455,15 @@ window.AttendApp = (function() {
       const dayRecs  = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
-    const statusLabels = { present:'✅ Present', absent:'❌ Absent', medical:'🏥 Medical', duty:'📋 Duty' };
-    toast(statusLabels[status] || 'Marked', 'success');
+    const statusLabels = {
+      present:'✅ Present',
+      cancelled:'× Class marked as not held'
+    };
+    toast(statusLabels[status] || 'Attendance updated', 'success');
   }
 
   /* ── MARK ATTENDANCE PAGE ───────────────────────────────────── */
@@ -492,7 +517,10 @@ window.AttendApp = (function() {
       const rec  = dayRecs.find(r => r.sessionKey === s.key);
       const status = rec ? rec.status : null;
       const safeKey = s.key.replace(/[^a-zA-Z0-9]/g, '_');
-      const activeClass = st => status === st ? 'active' : '';
+      const activeClass = st => {
+        if (st === 'present' && ['present', 'medical', 'duty'].includes(status)) return 'active';
+        return status === st ? 'active' : '';
+      };
 
       return `<div class="mark-item" id="mi_${safeKey}">
         <div class="mi-color" style="background:${sub.color}"></div>
@@ -502,26 +530,104 @@ window.AttendApp = (function() {
           <div class="mi-code">${sub.code} · ${s.type === 'T' ? 'Theory' : s.type === 'L' ? 'Lab' : 'Project'}</div>
         </div>
         <div class="mi-buttons">
-          <button class="mark-btn present ${activeClass('present')}"
+          <button class="mark-btn present ${activeClass('present')}" title="Present"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','present')">P</button>
-          <button class="mark-btn absent ${activeClass('absent')}"
+          <button class="mark-btn absent ${activeClass('absent')}" title="Absent — add a reason"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','absent')">A</button>
-          <button class="mark-btn medical ${activeClass('medical')}"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','medical')">M</button>
-          <button class="mark-btn duty ${activeClass('duty')}"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','duty')">D</button>
+          <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
       </div>`;
     }).join('');
   }
 
+  function openAbsenceModal(dateStr, subjectId, sessionKey) {
+    _state.absenceDraft = { dateStr, subjectId, sessionKey };
+    const modal = document.getElementById('absence-modal');
+    const subject = AttendTimetable.getSubject(subjectId);
+    const heading = document.getElementById('absence-modal-heading');
+    if (heading) heading.textContent = 'Record absence' + (subject ? ' — ' + subject.name : '');
+    const reason = document.getElementById('absence-reason');
+    const note = document.getElementById('absence-note');
+    const proof = document.getElementById('absence-proof');
+    const exceptionStatus = document.getElementById('absence-status');
+    if (reason) reason.value = 'medical';
+    if (note) note.value = '';
+    if (proof) proof.checked = false;
+    if (exceptionStatus) exceptionStatus.value = 'not_submitted';
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeAbsenceModal() {
+    const modal = document.getElementById('absence-modal');
+    if (modal) modal.classList.add('hidden');
+    _state.absenceDraft = null;
+  }
+
+  async function saveAbsenceDetails() {
+    const draft = _state.absenceDraft;
+    if (!draft) return;
+    const reason = document.getElementById('absence-reason').value;
+    const note = document.getElementById('absence-note').value.trim();
+    const proofAvailable = document.getElementById('absence-proof').checked;
+    const exceptionStatus = document.getElementById('absence-status').value;
+
+    await AttendDB.upsertAttendance(
+      draft.dateStr, draft.subjectId, draft.sessionKey, 'absent', note,
+      {
+        absenceReason: reason,
+        absenceNote: note,
+        proofStatus: proofAvailable ? 'available' : 'not_provided',
+        exceptionStatus,
+        exceptionStatusSource: 'self_recorded',
+        exceptionRecordedAt: new Date().toISOString()
+      }
+    );
+    closeAbsenceModal();
+    _state.allRecords = await AttendDB.getAllAttendance();
+    await _renderMarkPage();
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayStr = AttendUtils.dateToStr(today);
+    if (draft.dateStr === todayStr) {
+      const sessions = AttendTimetable.getSessionsForDate(today);
+      const dayRecs = _state.allRecords.filter(r => r.date === todayStr);
+      _renderTodayList(sessions, dayRecs, todayStr);
+    }
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    toast('Absence reason saved. It has not been institution-approved.', 'info');
+  }
+
   async function markSession(dateStr, subjectId, sessionKey, status) {
+    if (!SESSION_OUTCOMES.has(status)) {
+      toast('Choose Present, Absent, or Not Held.', 'warning');
+      return;
+    }
+    if (status === 'absent') {
+      openAbsenceModal(dateStr, subjectId, sessionKey);
+      return;
+    }
     await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    if (status === 'cancelled') {
+      toast('Class marked as not held and removed from the attendance denominator.', 'info');
+    } else {
+      toast('Attendance updated.', 'success');
+    }
   }
 
   async function bulkMark(status) {
+    if (!BULK_MARK_OUTCOMES.has(status)) {
+      toast('Bulk marking supports Present or Absent only.', 'warning');
+      return;
+    }
     const dateStr  = AttendUtils.dateToStr(_state.markDate);
     // Use override sessions if active, otherwise fall back to timetable
     const override  = await AttendDB.getOverride(dateStr);
@@ -549,7 +655,7 @@ window.AttendApp = (function() {
   /* ── SUBJECTS PAGE ──────────────────────────────────────────── */
   async function loadSubjects() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     const el = document.getElementById('subjects-container');
     if (!el) return;
@@ -571,6 +677,7 @@ window.AttendApp = (function() {
             <span class="sdc-type">${sub.type} · ${sub.credits} Credits · L:T:P ${sub.ltp}</span>
           </div>
           <div class="sdc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+          <div class="sc-actual">Actual: ${a.actualPct !== null ? a.actualPct.toFixed(1)+'%' : '--%'}</div>
         </div>
         <div class="sdc-progress">
           <div class="sdc-bar">
@@ -610,7 +717,7 @@ window.AttendApp = (function() {
   /* ── ANALYTICS ──────────────────────────────────────────────── */
   async function loadAnalytics() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     // Small delay to ensure canvas is in DOM
     await _delay(50);
@@ -736,7 +843,9 @@ window.AttendApp = (function() {
     const t = parseInt(document.getElementById('s-target').value, 10);
     if (isNaN(t) || t < 0 || t > 100) { toast('Enter a valid percentage (0–100)', 'error'); return; }
     _state.target = t;
+    _state.policy.personalTarget = t;
     await AttendDB.setSetting('target', t);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
     toast('🎯 Target updated to ' + t + '%', 'success');
   }
 
@@ -772,7 +881,8 @@ window.AttendApp = (function() {
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = [[
-      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status'
+      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status',
+      'Absence Reason', 'Absence Note', 'Proof Status', 'Exception Status'
     ]];
 
     _state.allRecords.forEach(r => {
@@ -788,7 +898,11 @@ window.AttendApp = (function() {
         sub ? sub.name : r.subjectId,
         r.sessionKey,
         sType,
-        r.status
+        r.status,
+        r.absenceReason || '',
+        r.absenceNote || r.note || '',
+        r.proofStatus || '',
+        r.exceptionStatus || ''
       ]);
     });
 
@@ -1029,6 +1143,9 @@ window.AttendApp = (function() {
     loadSettings,
     quickMark,
     markSession,
+    openAbsenceModal,
+    closeAbsenceModal,
+    saveAbsenceDetails,
     bulkMark,
     changeDate,
     goToToday,

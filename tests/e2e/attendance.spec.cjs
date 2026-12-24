@@ -1,0 +1,133 @@
+const { test, expect } = require('@playwright/test');
+
+async function prepareBrowser(page) {
+  // Keep these tests deterministic and independent from external chart/font CDNs.
+  await page.route('https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js', route => route.abort());
+  await page.addInitScript(() => {
+    const NativeDate = Date;
+    const fixedNow = new NativeDate('2026-12-18T09:00:00+05:30').getTime();
+    class FixedDate extends NativeDate {
+      constructor(...args) {
+        if (args.length === 0) super(fixedNow);
+        else super(...args);
+      }
+      static now() { return fixedNow; }
+    }
+    Object.setPrototypeOf(FixedDate, NativeDate);
+    window.Date = FixedDate;
+
+    // A tiny Chart.js test double; attendance flows do not depend on chart rendering.
+    window.Chart = class TestChart {
+      constructor(canvas, config) {
+        this.canvas = canvas;
+        this.config = config;
+      }
+      destroy() {}
+      update() {}
+    };
+  });
+}
+
+async function launchApp(page) {
+  await page.goto('/');
+  await expect(page.locator('#onboarding')).toBeVisible();
+  await page.locator('#student-name').fill('AttendAI Browser Test');
+  await page.locator('#onboard-next-btn').click();
+  await expect(page.locator('#step-2')).toBeVisible();
+  await page.locator('#step-2 button.btn-primary').click();
+  await expect(page.locator('#app')).toBeVisible();
+  await page.locator('#nav-mark').click();
+  await expect(page.locator('#mark-list .mark-item').first()).toBeVisible();
+}
+
+test.beforeEach(async ({ page }) => {
+  await prepareBrowser(page);
+});
+
+test('Mark Attendance exposes only Present, Absent and Not Held', async ({ page }) => {
+  await launchApp(page);
+
+  const firstSession = page.locator('#mark-list .mark-item').first();
+  await expect(firstSession.locator('.mark-btn')).toHaveCount(3);
+  await expect(firstSession.locator('.mark-btn.present')).toHaveCount(1);
+  await expect(firstSession.locator('.mark-btn.absent')).toHaveCount(1);
+  await expect(firstSession.locator('.mark-btn.duty[title="Class was not held"]')).toHaveCount(1);
+
+  const pageText = await page.locator('#page-mark').innerText();
+  expect(pageText.toLowerCase()).not.toContain('partial attendance');
+  expect(pageText.toLowerCase()).not.toContain('late attendance');
+});
+
+test('Present, Absent with reason, and Not Held persist as distinct whole-session outcomes', async ({ page }) => {
+  await launchApp(page);
+  const sessions = page.locator('#mark-list .mark-item');
+  await expect(sessions).toHaveCount(await sessions.count());
+  expect(await sessions.count()).toBeGreaterThanOrEqual(3);
+
+  await sessions.nth(0).locator('.mark-btn.present').click();
+  await expect(sessions.nth(0).locator('.mark-btn.present')).toHaveClass(/active/);
+
+  await sessions.nth(1).locator('.mark-btn.absent').click();
+  await expect(page.locator('#absence-modal')).toBeVisible();
+  await page.locator('#absence-reason').selectOption('medical');
+  await page.locator('#absence-status').selectOption('submitted');
+  await page.locator('#absence-proof').check();
+  await page.locator('#absence-modal button.btn-primary').click();
+  await expect(page.locator('#absence-modal')).toBeHidden();
+
+  await sessions.nth(2).locator('.mark-btn.duty').click();
+
+  const records = await page.evaluate(() => window.AttendDB.getAllAttendance());
+  expect(records).toHaveLength(3);
+  expect(records.map(r => r.status)).toEqual(['present', 'absent', 'cancelled']);
+
+  const absent = records.find(r => r.status === 'absent');
+  expect(absent.absenceReason).toBe('medical');
+  expect(absent.exceptionStatus).toBe('submitted');
+  expect(absent.proofStatus).toBe('available');
+
+  const calculation = await page.evaluate((rows) => {
+    return window.AttendPolicy.calculate(rows, 3, window.AttendPolicy.defaultPolicy());
+  }, records);
+  expect(calculation.actualConducted).toBe(2);
+  expect(calculation.actualAttended).toBe(1);
+  expect(calculation.actualPct).toBe(50);
+});
+
+test('Database rejects fractional/unsupported statuses and legacy partial/late records count as absent', async ({ page }) => {
+  await launchApp(page);
+
+  const writeResult = await page.evaluate(async () => {
+    try {
+      await window.AttendDB.upsertAttendance('2026-12-17', 'BAI701', 'invalid-session', 'partial');
+      return { rejected: false };
+    } catch (error) {
+      return { rejected: true, message: error.message };
+    }
+  });
+  expect(writeResult.rejected).toBe(true);
+  expect(writeResult.message).toContain('Use present, absent, or cancelled');
+
+  const legacy = await page.evaluate(() => {
+    return window.AttendPolicy.calculate([
+      { status: 'partial', attendanceFraction: 0.5 },
+      { status: 'late' }
+    ], 2);
+  });
+  expect(legacy.actualAttended).toBe(0);
+  expect(legacy.rawAbsent).toBe(2);
+  expect(legacy.actualPct).toBe(0);
+});
+
+test('Bulk marking records full Present or Absent outcomes only', async ({ page }) => {
+  await launchApp(page);
+
+  await page.evaluate(() => window.AttendApp.bulkMark('present'));
+  let records = await page.evaluate(() => window.AttendDB.getAllAttendance());
+  expect(records.length).toBeGreaterThan(0);
+  expect(records.every(r => r.status === 'present')).toBe(true);
+
+  await page.evaluate(() => window.AttendApp.bulkMark('partial'));
+  records = await page.evaluate(() => window.AttendDB.getAllAttendance());
+  expect(records.every(r => r.status === 'present')).toBe(true);
+});

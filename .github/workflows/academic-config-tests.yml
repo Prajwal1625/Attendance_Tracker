@@ -1,11 +1,11 @@
-name: Academic configuration tests
+name: Academic configuration and browser tests
 
 on:
   push:
   pull_request:
 
 jobs:
-  academic-config:
+  tests:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -14,5 +14,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Run academic configuration tests
-        run: node --test tests/academic-config.test.cjs
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Run unit and syntax tests
+        run: npm test
+      - name: Run browser end-to-end tests
+        run: npm run test:e2e

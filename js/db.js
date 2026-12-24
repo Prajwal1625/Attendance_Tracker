@@ -6,6 +6,7 @@
 window.AttendDB = (function() {
   const DB_NAME    = 'AttendAI_v1';
   const DB_VERSION = 1;
+  const WRITABLE_ATTENDANCE_STATUSES = new Set(['present', 'absent', 'cancelled']);
   let _db = null;
 
   /* --- OPEN / UPGRADE ------------------------------------------ */
@@ -102,9 +103,14 @@ window.AttendDB = (function() {
 
   /**
    * Upsert an attendance record.
-   * Status: 'present' | 'absent' | 'medical' | 'duty'
+   * New records accept only binary outcomes plus a non-held session.
+   * Medical / official activity are absence reasons, not attendance statuses.
+   * Legacy values remain readable for historical compatibility.
    */
-  async function upsertAttendance(dateStr, subjectId, sessionKey, status, note = '') {
+  async function upsertAttendance(dateStr, subjectId, sessionKey, status, note = '', metadata = {}) {
+    if (!WRITABLE_ATTENDANCE_STATUSES.has(status)) {
+      throw new TypeError('Invalid attendance status. Use present, absent, or cancelled.');
+    }
     return new Promise((resolve, reject) => {
       const tx    = _tx('attendance', 'readwrite');
       const store = tx.objectStore('attendance');
@@ -114,6 +120,7 @@ window.AttendDB = (function() {
       getReq.onsuccess = () => {
         const existing = getReq.result;
         const record = {
+          ...(metadata && typeof metadata === 'object' ? metadata : {}),
           date: dateStr, subjectId, sessionKey, status, note,
           updatedAt: new Date().toISOString()
         };
