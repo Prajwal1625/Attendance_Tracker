@@ -114,9 +114,9 @@ window.AttendDB = (function() {
       getReq.onsuccess = () => {
         const existing = getReq.result;
         const record = {
+          ...(metadata && typeof metadata === 'object' ? metadata : {}),
           date: dateStr, subjectId, sessionKey, status, note,
-          updatedAt: new Date().toISOString(),
-          ...(metadata && typeof metadata === 'object' ? metadata : {})
+          updatedAt: new Date().toISOString()
         };
         if (existing) {
           record.id = existing.id;
