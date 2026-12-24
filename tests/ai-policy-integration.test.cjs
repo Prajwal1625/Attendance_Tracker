@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-global.window = {};
+global.window = global;
 
 function dateOnly(date) {
   const y = date.getFullYear();
@@ -31,7 +31,7 @@ const today = startOfDay(new Date());
 const semesterStart = dateOnly(addDays(today, -3));
 const semesterEnd = dateOnly(addDays(today, 3));
 
-window.AttendUtils = {
+global.AttendUtils = {
   dateToStr: dateOnly,
   strToDate: parseDate,
   addDays,
@@ -41,7 +41,7 @@ window.AttendUtils = {
   },
   fmtPct: value => Number(value).toFixed(1) + '%'
 };
-window.AttendTimetable = {
+global.AttendTimetable = {
   SEMESTER: { start: semesterStart, end: semesterEnd },
   SUBJECTS: [{ id: 'S1' }],
   countSessionsForSubject: (subjectId, fromDate, toDate) => {
@@ -51,6 +51,7 @@ window.AttendTimetable = {
   getSubject: () => ({ name: 'Subject One', code: 'S1' })
 };
 require('../js/attendance-policy.js');
+global.AttendPolicy = window.AttendPolicy;
 require('../js/ai.js');
 
 const AttendanceAI = window.AttendAI;
@@ -64,7 +65,7 @@ test('AI analysis keeps actual and policy-recognized attendance separate', () =>
     { date: pastDay2, subjectId: 'S1', sessionKey: 'S1_2', status: 'absent', absenceReason: 'medical', exceptionStatus: 'submitted' },
     { date: dateOnly(addDays(today, -1)), subjectId: 'S1', sessionKey: 'S1_3', status: 'cancelled' }
   ];
-  const policy = window.AttendPolicy.defaultPolicy();
+  const policy = global.AttendPolicy.defaultPolicy();
   policy.reasonRules.medical.onApproval = 'count_as_attended';
   const result = AttendanceAI.analyzeSubject({ id: 'S1' }, records, 75, policy);
   assert.equal(result.actualPct, 33.33);
@@ -78,7 +79,7 @@ test('future cancelled sessions are removed from the forecast denominator', () =
   const records = [
     { date: tomorrow, subjectId: 'S1', sessionKey: 'S1_future_cancel', status: 'cancelled' }
   ];
-  const result = AttendanceAI.analyzeSubject({ id: 'S1' }, records, 75, window.AttendPolicy.defaultPolicy());
+  const result = AttendanceAI.analyzeSubject({ id: 'S1' }, records, 75, global.AttendPolicy.defaultPolicy());
   assert.equal(result.futureCancelled, 1);
   assert.equal(result.futureTotal, 1);
 });
