@@ -109,7 +109,6 @@ window.AttendAI = (function() {
       rawDuty: duty,
       cancelled: attendance.cancelled,
       actualConducted: attendance.actualConducted,
-      partialSessions: attendance.partialSessions,
       approvedExceptions: attendance.approvedExceptions,
       approvedCondonationOnly: attendance.approvedCondonationOnly,
       pendingExceptions: attendance.pendingExceptions,
