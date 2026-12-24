@@ -334,7 +334,7 @@ window.AttendApp = (function() {
       banner.innerHTML = `<div class="banner-icon">✅</div>
         <div class="banner-content">
           <strong>All subjects on track!</strong>
-          <p>Keep it up — you are maintaining ${_state.target}%+ in all subjects.</p>
+          <p>Keep it up — you are maintaining your ${_state.target}% personal planning target.</p>
         </div>`;
       banner.classList.remove('hidden');
     } else {
@@ -456,8 +456,12 @@ window.AttendApp = (function() {
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
-    const statusLabels = { present:'✅ Present', absent:'❌ Absent', medical:'🏥 Medical', duty:'📋 Duty' };
-    toast(statusLabels[status] || 'Marked', 'success');
+    const statusLabels = {
+      present:'✅ Present',
+      partial:'½ Partial attendance recorded',
+      cancelled:'× Class marked as not held'
+    };
+    toast(statusLabels[status] || 'Attendance updated', 'success');
   }
 
   /* ── MARK ATTENDANCE PAGE ───────────────────────────────────── */
@@ -511,7 +515,10 @@ window.AttendApp = (function() {
       const rec  = dayRecs.find(r => r.sessionKey === s.key);
       const status = rec ? rec.status : null;
       const safeKey = s.key.replace(/[^a-zA-Z0-9]/g, '_');
-      const activeClass = st => status === st ? 'active' : '';
+      const activeClass = st => {
+        if (st === 'present' && ['present', 'medical', 'duty'].includes(status)) return 'active';
+        return status === st ? 'active' : '';
+      };
 
       return `<div class="mark-item" id="mi_${safeKey}">
         <div class="mi-color" style="background:${sub.color}"></div>
@@ -543,9 +550,11 @@ window.AttendApp = (function() {
     const reason = document.getElementById('absence-reason');
     const note = document.getElementById('absence-note');
     const proof = document.getElementById('absence-proof');
+    const exceptionStatus = document.getElementById('absence-status');
     if (reason) reason.value = 'medical';
     if (note) note.value = '';
     if (proof) proof.checked = false;
+    if (exceptionStatus) exceptionStatus.value = 'not_submitted';
     if (modal) modal.classList.remove('hidden');
   }
 
