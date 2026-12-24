@@ -374,7 +374,9 @@ window.AttendApp = (function() {
         <div class="sc-name">${sub.name}</div>
         <div class="sc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
         <div class="sc-actual">Actual: ${analysis.actualPct !== null ? analysis.actualPct.toFixed(1)+'%' : '--%'}</div>
-        ${analysis.pendingExceptions > 0 ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) pending</div>` : ''}
+        ${analysis.potentialAvailable && analysis.potentialPct !== null ? `<div class="sc-exception-note">Potential if approved: ${analysis.potentialPct.toFixed(1)}% — not guaranteed</div>` : ''}
+        ${analysis.pendingExceptions > 0 && analysis.potentialNeedsInstitutionPolicy ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) awaiting institution policy review</div>` : ''}
+        ${analysis.pendingExceptions > 0 && !analysis.potentialNeedsInstitutionPolicy && !analysis.potentialAvailable ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) pending review</div>` : ''}
         ${analysis.approvedNeedsInstitutionPolicy ? `<div class="sc-exception-note">Approved exception recorded; institution policy mapping is needed</div>` : ''}
         <div class="sc-bar">
           <div class="sc-bar-fill" style="width:${barWidth}%;background:${color}"></div>
@@ -586,6 +588,13 @@ window.AttendApp = (function() {
     closeAbsenceModal();
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
+    const today = new Date(); today.setHours(0,0,0,0);
+    const todayStr = AttendUtils.dateToStr(today);
+    if (draft.dateStr === todayStr) {
+      const sessions = AttendTimetable.getSessionsForDate(today);
+      const dayRecs = _state.allRecords.filter(r => r.date === todayStr);
+      _renderTodayList(sessions, dayRecs, todayStr);
+    }
     _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
