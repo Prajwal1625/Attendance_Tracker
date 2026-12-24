@@ -271,3 +271,49 @@ test('Invalid timetable CSV is rejected without changing the active timetable', 
   const after = await page.evaluate(async () => (await window.AttendDB.getSetting('academicConfig')).subjects.map(subject => subject.id));
   expect(after).toEqual(before);
 });
+
+
+test('Manual timetable builder creates validated sessions during onboarding', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#onboarding')).toBeVisible();
+  await page.locator('#student-name').fill('Manual Builder Student');
+  await page.locator('#student-institution').fill('Example Autonomous College');
+  await page.locator('#student-programme').fill('B.E.');
+  await page.locator('#student-branch').fill('Information Technology');
+  await page.locator('#student-batch').fill('A');
+  await page.locator('#onboard-next-btn').click();
+
+  await page.locator('#onboard-semester-number').fill('1');
+  await page.locator('#onboard-semester-name').fill('Semester I');
+  await page.locator('#onboard-academic-year').fill('2026-27');
+  await page.locator('#onboard-semester-start').fill('2026-07-01');
+  await page.locator('#onboard-semester-end').fill('2026-12-20');
+  await page.locator('#onboard-use-demo').uncheck();
+
+  const addSession = async (day, start, end) => {
+    await page.locator('#onboard-manual-day').selectOption(day);
+    await page.locator('#onboard-manual-subject-id').fill('IT101');
+    await page.locator('#onboard-manual-subject-name').fill('Programming Fundamentals');
+    await page.locator('#onboard-manual-short-name').fill('Programming');
+    await page.locator('#onboard-manual-credits').fill('4');
+    await page.locator('#onboard-manual-start').fill(start);
+    await page.locator('#onboard-manual-end').fill(end);
+    await page.locator('#onboard-manual-session-type').selectOption('T');
+    await page.locator('#onboard-manual-batch').fill('A');
+    await page.locator('button[onclick="AttendApp.addManualTimetableRow(\\'onboarding\\')"]').click();
+  };
+
+  await addSession('Monday', '09:00', '09:55');
+  await addSession('Wednesday', '11:00', '11:55');
+  await expect(page.locator('#onboard-manual-rows')).toContainText('2.');
+  await page.locator('button[onclick="AttendApp.previewOnboardingTimetable()"]').click();
+  await expect(page.locator('#onboard-import-preview')).toContainText('1 subjects');
+  await expect(page.locator('#onboard-import-preview')).toContainText('2 weekly sessions');
+  await page.locator('#step-2 button[onclick="AttendApp.completeOnboarding()"]').click();
+  await expect(page.locator('#app')).toBeVisible();
+
+  const config = await page.evaluate(async () => window.AttendDB.getSetting('academicConfig'));
+  expect(config.subjects).toHaveLength(1);
+  expect(config.subjects[0].id).toBe('IT101');
+  expect(Object.values(config.weeklySchedule).reduce((total, rows) => total + rows.length, 0)).toBe(2);
+});
