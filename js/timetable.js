@@ -320,6 +320,23 @@ window.AttendTimetable = (function() {
    * Each session: { subjectId, start, end, type, batch, key }
    * Filters by current batch; excludes holidays.
    */
+  function getSessionsForDay(dayOfWeek) {
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 0 || dayOfWeek > 6) return [];
+    const rawDay = RAW_SCHEDULE[dayOfWeek];
+    if (!rawDay) return [];
+    return rawDay
+      .filter(session => session.batch === null || !_currentBatch || session.batch === _currentBatch)
+      .map(session => ({
+        subjectId: session.subjectId,
+        start: session.start,
+        end: session.end,
+        type: session.type,
+        typeLabel: SESSION_TYPE_LABELS[session.type] || session.type,
+        batch: session.batch,
+        key: `${session.subjectId}_${session.start}`
+      }));
+  }
+
   function getSessionsForDate(date) {
     const dateStr = AttendUtils.dateToStr(date);
 
@@ -333,21 +350,8 @@ window.AttendTimetable = (function() {
       }));
     }
 
-    const dayOfWeek = date.getDay();
-    const rawDay   = RAW_SCHEDULE[dayOfWeek];
-    if (!rawDay || isHoliday(dateStr)) return [];
-
-    return rawDay
-      .filter(s => s.batch === null || !_currentBatch || s.batch === _currentBatch)
-      .map(s => ({
-        subjectId: s.subjectId,
-        start:     s.start,
-        end:       s.end,
-        type:      s.type,
-        typeLabel: SESSION_TYPE_LABELS[s.type],
-        batch:     s.batch,
-        key:       `${s.subjectId}_${s.start}`
-      }));
+    if (isHoliday(dateStr)) return [];
+    return getSessionsForDay(date.getDay());
   }
 
   /**
@@ -411,8 +415,7 @@ window.AttendTimetable = (function() {
     const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
     const daySummary = {};
     [1,2,3,4,5].forEach(d => {
-      const dummy = new Date(2026,0,5+d); // Jan 5–9 2026 = Mon–Fri
-      const sessions = getSessionsForDate(dummy);
+      const sessions = getSessionsForDay(d);
       daySummary[d] = sessions;
     });
     return { daySummary, dayNames };
@@ -446,6 +449,7 @@ window.AttendTimetable = (function() {
     setOverrides, setDateOverride, clearDateOverride,
     getSubject,
     getSessionsForDate,
+    getSessionsForDay,
     isSessionScheduled,
     countSessionsForSubject,
     getSessionListForSubject,
