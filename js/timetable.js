@@ -1,6 +1,6 @@
 /* ================================================================
    AttendAI — Timetable Data & Session Engine (js/timetable.js)
-   Encodes Semester VII Section A timetable + session generators
+   Provides a configurable weekly timetable and session generators
 ================================================================ */
 'use strict';
 
