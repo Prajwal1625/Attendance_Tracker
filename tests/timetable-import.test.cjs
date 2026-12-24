@@ -78,6 +78,42 @@ test('exports and re-imports timetable CSV without changing scheduled sessions',
   assert.deepEqual(imported.subjects.map(subject => subject.id).sort(), ['CS101', 'MA101']);
 });
 
+test('manual timetable rows are serialized and can be parsed through the same CSV pipeline', () => {
+  const rows = [
+    {
+      day: 'Monday',
+      subjectId: 'CS101',
+      subjectName: 'Programming, Fundamentals',
+      shortName: 'Programming',
+      credits: 4,
+      faculty: 'Dr A',
+      subjectType: 'CORE',
+      start: '09:00',
+      end: '09:55',
+      sessionType: 'T',
+      batch: 'A'
+    },
+    {
+      day: 'Wednesday',
+      subjectId: 'CS101',
+      subjectName: 'Programming, Fundamentals',
+      shortName: 'Programming',
+      credits: 4,
+      faculty: 'Dr A',
+      subjectType: 'CORE',
+      start: '11:00',
+      end: '11:55',
+      sessionType: 'T',
+      batch: 'A'
+    }
+  ];
+  const csv = Importer.rowsToCSV(rows);
+  assert.equal(csv.split(/\r?\n/).filter(Boolean).length, 3);
+  const config = Importer.parseCSVTimetable(csv, metadata());
+  assert.equal(Object.values(config.weeklySchedule).reduce((sum, day) => sum + day.length, 0), 2);
+  assert.equal(config.subjects[0].name, 'Programming, Fundamentals');
+});
+
 test('template contains the documented import columns', () => {
   const template = Importer.templateCSV().split('\r\n')[0];
   assert.match(template, /day,subjectId,subjectName/);
