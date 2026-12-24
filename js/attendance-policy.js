@@ -15,6 +15,8 @@ window.AttendPolicy = (function () {
     'no_adjustment'
   ]);
   const PENDING_STATES = new Set(['submitted', 'under_review']);
+  // Older partial/late records are full absences, never fractional credit.
+  const ABSENT_SESSION_STATUSES = new Set(['absent', 'partial', 'late']);
 
   const REASONS = {
     medical: 'Medical reason',
@@ -164,7 +166,7 @@ window.AttendPolicy = (function () {
         rawOfficial += 1;
         return;
       }
-      if (record.status !== 'absent') return;
+      if (!ABSENT_SESSION_STATUSES.has(record.status)) return;
 
       rawAbsent += 1;
       const reason = record.absenceReason || 'other';
