@@ -13,6 +13,8 @@ window.AttendApp = (function() {
     profile:          null,   // { name, usn, batch }
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
+    policyProfiles:   [],
+    activePolicyProfileId: null,
     absenceDraft:     null,
     theme:            'dark',
     allRecords:       [],
@@ -34,9 +36,18 @@ window.AttendApp = (function() {
       _setLoad('Loading profile…', 35);
       _state.profile  = await AttendDB.getSetting('profile');
       _state.target   = await AttendDB.getSetting('target', 87);
-      _state.policy   = AttendPolicy.normalizePolicy(
-        await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy())
+      _state.policyProfiles = AttendPolicyProfiles.sanitizeProfiles(
+        await AttendDB.getSetting('attendancePolicyProfiles', [])
       );
+      _state.activePolicyProfileId = await AttendDB.getSetting('activeAttendancePolicyProfileId', null);
+      const savedPolicy = await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy());
+      const activePolicyProfile = _state.policyProfiles.find(profile => profile.id === _state.activePolicyProfileId);
+      if (activePolicyProfile && AttendPolicyProfiles.matchesStudent(activePolicyProfile, _state.profile || {})) {
+        _state.policy = AttendPolicyProfiles.toAttendancePolicy(activePolicyProfile, _state.target);
+      } else {
+        _state.activePolicyProfileId = null;
+        _state.policy = AttendPolicy.normalizePolicy(savedPolicy);
+      }
       _state.theme    = await AttendDB.getSetting('theme', 'dark');
 
       _setLoad('Loading attendance data…', 55);
@@ -793,13 +804,160 @@ window.AttendApp = (function() {
 
     const si = document.getElementById('s-name');  if (si) si.value = p.name || '';
     const su = document.getElementById('s-usn');   if (su) su.value = p.usn  || '';
+    const si = document.getElementById('s-institution'); if (si) si.value = p.institutionName || '';
+    const sp = document.getElementById('s-programme'); if (sp) sp.value = p.programme || '';
+    const sbn = document.getElementById('s-branch'); if (sbn) sbn.value = p.branch || '';
+    const say = document.getElementById('s-admission-year'); if (say) say.value = p.admissionYear || '';
+    const ssc = document.getElementById('s-scheme'); if (ssc) ssc.value = p.scheme || '';
     const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || 'B1';
     const st = document.getElementById('s-target');if (st) st.value = target;
     const dt = document.getElementById('dark-toggle'); if (dt) dt.checked = theme === 'dark';
 
-    // Load holidays
+    // Load holidays and institution policy profiles
     _state.holidays = await AttendDB.getHolidays();
     _renderHolidayList();
+    _state.policyProfiles = AttendPolicyProfiles.sanitizeProfiles(
+      await AttendDB.getSetting('attendancePolicyProfiles', _state.policyProfiles)
+    );
+    _renderPolicyProfiles();
+  }
+
+  function _escapeHTML(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+  }
+
+  function _renderPolicyProfiles() {
+    const select = document.getElementById('policy-profile-select');
+    const list = document.getElementById('policy-profile-list');
+    const summary = document.getElementById('policy-active-summary');
+    if (!select || !list || !summary) return;
+
+    const previous = _state.activePolicyProfileId || select.value;
+    select.innerHTML = '<option value="">Choose a saved policy profile…</option>' +
+      _state.policyProfiles.map(profile => {
+        const label = profile.institutionName + ' · ' + profile.policyName + ' v' + profile.version;
+        return '<option value="' + _escapeHTML(profile.id) + '">' + _escapeHTML(label) + '</option>';
+      }).join('');
+    if (_state.policyProfiles.some(profile => profile.id === previous)) select.value = previous;
+
+    const active = _state.policyProfiles.find(profile => profile.id === _state.activePolicyProfileId);
+    if (active) {
+      summary.innerHTML = '<strong>Active:</strong> ' + _escapeHTML(active.institutionName) +
+        ' · ' + _escapeHTML(active.policyName) + ' v' + _escapeHTML(active.version) +
+        '<br><span>Scope: ' + _escapeHTML(AttendPolicyProfiles.describeScope(active)) +
+        ' · Student-entered / unverified copy</span>';
+    } else {
+      summary.textContent = 'No institution policy profile is active. Actual attendance will still be tracked normally; no exception adjustment is assumed.';
+    }
+
+    if (_state.policyProfiles.length === 0) {
+      list.innerHTML = '<p class="toggle-desc">No saved policy profiles yet.</p>';
+    } else {
+      list.innerHTML = _state.policyProfiles.slice().reverse().map(profile => {
+        const isActive = profile.id === _state.activePolicyProfileId;
+        return '<div class="policy-profile-item' + (isActive ? ' is-active' : '') + '">' +
+          '<div><strong>' + _escapeHTML(profile.institutionName) + ' · ' +
+          _escapeHTML(profile.policyName) + ' v' + _escapeHTML(profile.version) + '</strong>' +
+          '<span>' + _escapeHTML(AttendPolicyProfiles.describeScope(profile)) +
+          ' · Effective ' + _escapeHTML(profile.effectiveFrom) + ' · Not verified</span></div>' +
+          (isActive ? '<b>Active</b>' : '') + '</div>';
+      }).join('');
+    }
+  }
+
+  async function _activatePolicyProfile(profile) {
+    const validation = AttendPolicyProfiles.validateProfile(profile);
+    if (!validation.valid) {
+      toast(validation.errors.join(' '), 'error');
+      return false;
+    }
+    if (!AttendPolicyProfiles.matchesStudent(profile, _state.profile || {})) {
+      toast('This policy does not match your saved institution and admission cohort. Update your Student Profile first.', 'warning');
+      return false;
+    }
+
+    _state.activePolicyProfileId = profile.id;
+    _state.policy = AttendPolicyProfiles.toAttendancePolicy(profile, _state.target);
+    await AttendDB.setSetting('activeAttendancePolicyProfileId', profile.id);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    _renderPolicyProfiles();
+    return true;
+  }
+
+  async function applySelectedPolicyProfile() {
+    const selectedId = document.getElementById('policy-profile-select').value;
+    const profile = _state.policyProfiles.find(item => item.id === selectedId);
+    if (!profile) {
+      toast('Choose a saved policy profile first.', 'warning');
+      return;
+    }
+    if (await _activatePolicyProfile(profile)) {
+      toast('Institution policy profile applied. Its source has not been independently verified.', 'success');
+    }
+  }
+
+  function _readPolicyReasonRules() {
+    const rules = {};
+    Object.keys(AttendPolicy.REASONS).forEach(reason => {
+      rules[reason] = {
+        eligibleForReview: document.getElementById('rule-' + reason + '-eligible').checked,
+        requiresEvidence: document.getElementById('rule-' + reason + '-evidence').checked,
+        onApproval: document.getElementById('rule-' + reason + '-outcome').value
+      };
+    });
+    return rules;
+  }
+
+  async function savePolicyProfile() {
+    const parseYear = id => {
+      const value = document.getElementById(id).value.trim();
+      return value === '' ? null : Number(value);
+    };
+    const minimumRaw = document.getElementById('policy-official-minimum').value.trim();
+    const profile = {
+      schemaVersion: AttendPolicyProfiles.SCHEMA_VERSION,
+      id: 'policy-' + Date.now().toString(36),
+      institutionName: document.getElementById('policy-institution-name').value.trim(),
+      policyName: document.getElementById('policy-name').value.trim(),
+      version: document.getElementById('policy-version').value.trim(),
+      effectiveFrom: document.getElementById('policy-effective-from').value,
+      sourceReference: document.getElementById('policy-source-reference').value.trim(),
+      programme: document.getElementById('policy-programme').value.trim(),
+      branch: document.getElementById('policy-branch').value.trim(),
+      scheme: document.getElementById('policy-scheme').value.trim(),
+      admissionYearStart: parseYear('policy-admission-from'),
+      admissionYearEnd: parseYear('policy-admission-to'),
+      officialMinimum: minimumRaw === '' ? null : Number(minimumRaw),
+      reasonRules: _readPolicyReasonRules(),
+      createdAt: new Date().toISOString(),
+      verified: false
+    };
+
+    const validation = AttendPolicyProfiles.validateProfile(profile);
+    if (!validation.valid) {
+      toast(validation.errors.join(' '), 'error');
+      return;
+    }
+    const profiles = _state.policyProfiles.concat(profile);
+    _state.policyProfiles = profiles;
+    await AttendDB.setSetting('attendancePolicyProfiles', profiles);
+    _renderPolicyProfiles();
+
+    const matches = AttendPolicyProfiles.findMatches(profiles, _state.profile || {});
+    if (matches.length === 1) {
+      await _activatePolicyProfile(matches[0]);
+      toast('Policy profile saved and applied to your matching cohort. It remains unverified.', 'success');
+    } else if (matches.length > 1) {
+      toast('Policy profile saved. Multiple profiles match your cohort; choose the correct version manually.', 'info');
+    } else {
+      toast('Policy profile saved. It does not match the current Student Profile, so it was not applied.', 'info');
+    }
   }
 
   function _renderHolidayList() {
@@ -830,13 +988,48 @@ window.AttendApp = (function() {
     const name  = document.getElementById('s-name').value.trim();
     const usn   = document.getElementById('s-usn').value.trim();
     const batch = document.getElementById('s-batch').value;
+    const institutionName = document.getElementById('s-institution').value.trim();
+    const programme = document.getElementById('s-programme').value.trim();
+    const branch = document.getElementById('s-branch').value.trim();
+    const admissionYearRaw = document.getElementById('s-admission-year').value.trim();
+    const scheme = document.getElementById('s-scheme').value.trim();
+    const admissionYear = admissionYearRaw === '' ? null : Number(admissionYearRaw);
     if (!name) { toast('Name cannot be empty', 'error'); return; }
-    const profile = { name, usn, batch };
+    if (admissionYear !== null && (!Number.isInteger(admissionYear) || admissionYear < 2000 || admissionYear > 2100)) {
+      toast('Enter a valid admission year (2000–2100).', 'error');
+      return;
+    }
+    const profile = { name, usn, batch, institutionName, programme, branch, admissionYear, scheme };
     await AttendDB.setSetting('profile', profile);
     _state.profile = profile;
     AttendTimetable.setBatch(batch);
     _updateSidebarStudent();
-    toast('✅ Profile saved!', 'success');
+
+    const matches = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
+    if (matches.length === 1) {
+      await _activatePolicyProfile(matches[0]);
+      toast('Profile saved and matching institution policy applied.', 'success');
+    } else if (matches.length > 1) {
+      const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+      if (!active || !AttendPolicyProfiles.matchesStudent(active, profile)) {
+        _state.activePolicyProfileId = null;
+        _state.policy = AttendPolicy.defaultPolicy();
+        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+        await AttendDB.setSetting('attendancePolicy', _state.policy);
+      }
+      _renderPolicyProfiles();
+      toast('Profile saved. More than one policy matches; select the correct version in Settings.', 'warning');
+    } else {
+      const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+      if (active && !AttendPolicyProfiles.matchesStudent(active, profile)) {
+        _state.activePolicyProfileId = null;
+        _state.policy = AttendPolicy.defaultPolicy();
+        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+        await AttendDB.setSetting('attendancePolicy', _state.policy);
+      }
+      _renderPolicyProfiles();
+      toast('Profile saved. No saved policy matches this cohort; actual attendance tracking remains active.', 'info');
+    }
   }
 
   async function saveTarget() {
@@ -1151,6 +1344,8 @@ window.AttendApp = (function() {
     goToToday,
     saveProfile,
     saveTarget,
+    savePolicyProfile,
+    applySelectedPolicyProfile,
     addHoliday,
     removeHoliday,
     exportCSV,
