@@ -374,6 +374,16 @@ window.AttendTimetable = (function() {
   }
 
   /**
+   * Return whether a stored attendance record belongs to this active semester.
+   * New records carry semesterId; legacy rows are date-scoped for compatibility.
+   */
+  function isRecordInActiveSemester(record) {
+    if (!record || typeof record.date !== 'string') return false;
+    if (record.semesterId) return record.semesterId === SEMESTER.id;
+    return record.date >= SEMESTER.start && record.date <= SEMESTER.end;
+  }
+
+  /**
    * Count sessions for a given subject between two Date objects (inclusive).
    * Returns the count of scheduled (non-holiday) sessions.
    */
@@ -451,6 +461,7 @@ window.AttendTimetable = (function() {
     getSessionsForDate,
     getSessionsForDay,
     isSessionScheduled,
+    isRecordInActiveSemester,
     countSessionsForSubject,
     getSessionListForSubject,
     getWeeklyScheduleSummary,
