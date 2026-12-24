@@ -1270,6 +1270,8 @@ window.AttendApp = (function() {
       AttendTimetable.setBatch(batch);
     }
     _updateSidebarStudent();
+    await loadDashboard();
+    loadTimetable();
 
     const matches = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
     if (matches.length === 1) {
