@@ -86,3 +86,16 @@ node --test tests/academic-config.test.cjs
 ```
 
 GitHub Actions runs this test file on pushes and pull requests.
+
+## Flexible attendance and institution policies
+
+The attendance policy engine is institution-agnostic and does not hard-code VTU or any universal condonation limit. It keeps these concepts separate:
+
+- **Actual attendance:** sessions attended divided by sessions actually conducted. Sessions marked as not held are excluded; partial sessions use a configurable planning fraction.
+- **Policy-recognized attendance:** applies an institutional adjustment only when the configured policy defines that adjustment and the exception has been marked approved.
+- **Potential adjustment:** a what-if estimate for submitted / under-review exceptions only when the policy explicitly defines how approval would affect the calculation. If the institution's rule is unknown, AttendAI does not invent a percentage.
+- **Personal planning target:** a student-selected target used for safe-absence and recovery estimates; it is not represented as the institution's official minimum.
+
+New absence records can store a reason, an indication that proof is available, and a self-recorded submission/review status. These statuses are not institution-verified. Existing legacy `medical` and `duty` entries retain their previous credited treatment for backward compatibility.
+
+Supporting documents are not uploaded in this version. Secure private storage and an institution verification workflow are required before sensitive medical documents are accepted.
