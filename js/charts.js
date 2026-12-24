@@ -386,7 +386,7 @@ window.AttendCharts = (function() {
             tooltip = `${AttendUtils.formatDate(d,'day-month')} — No conducted classes attended ✗`;
           } else {
             cellClass += ' mixed';
-            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended.toFixed(1)}/${conducted} attended`;
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended}/${conducted} attended`;
           }
           cellClass += ' has-classes';
         }
