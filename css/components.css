@@ -796,3 +796,57 @@
     width: 100%;
   }
 }
+
+
+.manual-builder-card {
+  border: 1px solid var(--border-s);
+  border-radius: var(--r-lg);
+  padding: 14px;
+  margin: 14px 0;
+  background: var(--card-2, var(--card));
+}
+.manual-builder-card h4 {
+  color: var(--t1);
+  font-size: 0.88rem;
+  margin: 0 0 8px;
+}
+.manual-session-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.manual-session-grid .form-group {
+  min-width: 0;
+  margin-bottom: 4px;
+}
+.manual-row-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+  color: var(--t3);
+  font-size: 0.76rem;
+}
+.manual-row-chip {
+  border: 1px solid var(--border-s);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  background: rgba(100,116,139,0.06);
+}
+.manual-row-chip strong,
+.manual-row-chip small {
+  display: block;
+}
+.manual-row-chip strong {
+  color: var(--t1);
+  font-size: 0.78rem;
+}
+.manual-row-chip small {
+  color: var(--t3);
+  margin-top: 3px;
+  font-size: 0.72rem;
+}
+@media (max-width: 620px) {
+  .manual-session-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
