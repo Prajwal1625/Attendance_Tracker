@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 
 global.window = global.window || {};
 require('../js/academic-config.js');
+global.AttendAcademics = window.AttendAcademics;
 require('../js/utils.js');
 require('../js/timetable.js');
 
