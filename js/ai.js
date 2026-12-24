@@ -117,6 +117,7 @@ window.AttendAI = (function() {
       potentialPct: attendance.potentialPct,
       potentialAvailable: attendance.potentialAvailable,
       potentialNeedsInstitutionPolicy: attendance.potentialNeedsInstitutionPolicy,
+      approvedNeedsInstitutionPolicy: attendance.approvedNeedsInstitutionPolicy,
       pastTotal,
       futureTotal: adjustedFutureTotal,
       futureCancelled,
