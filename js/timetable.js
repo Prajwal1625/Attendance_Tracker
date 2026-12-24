@@ -131,7 +131,7 @@ window.AttendTimetable = (function() {
 
   /* Labels for session types */
   const SESSION_TYPE_LABELS = { T:'Theory', L:'Lab', P:'Project', OTHER:'Other' };
-  const SESSION_TYPE_SHORT  = { T:'T', L:'L', P:'P' };
+  const SESSION_TYPE_SHORT  = { T:'T', L:'L', P:'P', OTHER:'O' };
 
   /* Default pre-loaded holidays */
   const DEFAULT_HOLIDAYS = [
