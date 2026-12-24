@@ -46,7 +46,10 @@ window.AttendApp = (function() {
         _state.policy = AttendPolicyProfiles.toAttendancePolicy(activePolicyProfile, _state.target);
       } else if (_state.activePolicyProfileId) {
         // Never keep applying a previously selected policy after the student cohort changes.
-        await _deactivatePolicyProfile();
+        _state.activePolicyProfileId = null;
+        _state.policy = AttendPolicy.defaultPolicy();
+        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+        await AttendDB.setSetting('attendancePolicy', _state.policy);
       } else {
         _state.policy = AttendPolicy.normalizePolicy(savedPolicy);
       }
