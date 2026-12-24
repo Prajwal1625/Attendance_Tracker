@@ -70,6 +70,14 @@ test('batch selection filters parallel cohort sessions from the active schedule'
   assert.equal(batchB[0].subjectId, 'IT202');
 });
 
+test('weekly timetable pattern remains visible when a particular date has an override', () => {
+  Timetable.setAcademicConfig(config());
+  Timetable.setBatch('A');
+  Timetable.setDateOverride('2026-07-06', []);
+  assert.equal(Timetable.getSessionsForDate(new Date(2026, 6, 6)).length, 0);
+  assert.equal(Timetable.getSessionsForDay(1).length, 1);
+});
+
 test('exports the currently active dynamic timetable as a reusable academic configuration', () => {
   Timetable.setAcademicConfig(config());
   const exported = Timetable.getAcademicConfig({ name: 'Updated Student', batch: 'A' });
