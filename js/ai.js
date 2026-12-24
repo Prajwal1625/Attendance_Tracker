@@ -20,7 +20,7 @@ window.AttendAI = (function() {
    * @param {number}   target      – target percentage (e.g. 87)
    * @returns {Object} analysis
    */
-  function analyzeSubject(subject, allRecords, target) {
+  function analyzeSubject(subject, allRecords, target, policy) {
     const id = subject.id;
     const today = new Date(); today.setHours(0,0,0,0);
     const semStart = AttendUtils.strToDate(AttendTimetable.SEMESTER.start);
@@ -31,7 +31,7 @@ window.AttendAI = (function() {
     const pastEnd = today < semEnd ? today : semEnd;
     const futureStart = today < semStart ? semStart : AttendUtils.addDays(today, 1);
 
-    const pastTotal = pastEnd >= semStart
+    const scheduledPast = pastEnd >= semStart
       ? AttendTimetable.countSessionsForSubject(id, semStart, pastEnd)
       : 0;
     const futureTotal = futureStart <= semEnd
@@ -49,18 +49,14 @@ window.AttendAI = (function() {
       AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
     );
 
-    let attended = 0, absent = 0, medical = 0, duty = 0;
-    subjectRecords.forEach(r => {
-      if (r.status === 'present') attended++;
-      else if (r.status === 'absent')  absent++;
-      else if (r.status === 'medical') { medical++; attended++; }
-      else if (r.status === 'duty')    { duty++;    attended++; }
-    });
-    // Total effective attended (present + medical + duty)
-    const effectiveAttended = attended; // already accumulated above
-
-    // Current percentage (of past sessions)
-    const currentPct = pastTotal > 0 ? (effectiveAttended / pastTotal) * 100 : null;
+    const attendance = AttendPolicy.calculate(subjectRecords, scheduledPast, policy);
+    const pastTotal = attendance.recognizedDenominator;
+    const effectiveAttended = attendance.recognizedAttended;
+    const currentPct = attendance.recognizedPct;
+    const actualPct = attendance.actualPct;
+    const absent = attendance.rawAbsent;
+    const medical = attendance.rawMedical;
+    const duty = attendance.rawOfficial;
 
     // Minimum sessions needed at semester end to reach target
     const minNeeded = Math.ceil(grandTotal * (target / 100));
@@ -97,10 +93,21 @@ window.AttendAI = (function() {
     return {
       subjectId: id,
       currentPct: currentPct !== null ? AttendUtils.round(currentPct, 1) : null,
+      actualPct,
+      actualAttended: attendance.actualAttended,
       effectiveAttended,
       rawAbsent: absent,
       rawMedical: medical,
       rawDuty: duty,
+      cancelled: attendance.cancelled,
+      actualConducted: attendance.actualConducted,
+      partialSessions: attendance.partialSessions,
+      approvedExceptions: attendance.approvedExceptions,
+      approvedCondonationOnly: attendance.approvedCondonationOnly,
+      pendingExceptions: attendance.pendingExceptions,
+      potentialPct: attendance.potentialPct,
+      potentialAvailable: attendance.potentialAvailable,
+      potentialNeedsInstitutionPolicy: attendance.potentialNeedsInstitutionPolicy,
       pastTotal,
       futureTotal,
       grandTotal,
@@ -115,8 +122,8 @@ window.AttendAI = (function() {
   }
 
   /** Analyze all subjects. Returns array of analysis objects. */
-  function analyzeAll(allRecords, target) {
-    return AttendTimetable.SUBJECTS.map(s => analyzeSubject(s, allRecords, target));
+  function analyzeAll(allRecords, target, policy) {
+    return AttendTimetable.SUBJECTS.map(s => analyzeSubject(s, allRecords, target, policy));
   }
 
   /**
@@ -200,7 +207,7 @@ window.AttendAI = (function() {
    * Generate the "weekly need" reminder — how many classes must be attended
    * this week to stay on track, for each subject.
    */
-  function getWeeklyTarget(subjectId, allRecords, target) {
+  function getWeeklyTarget(subjectId, allRecords, target, policy) {
     const today = new Date(); today.setHours(0,0,0,0);
     // Monday of current week
     const monday = new Date(today);
@@ -209,31 +216,44 @@ window.AttendAI = (function() {
     const friday = new Date(monday); friday.setDate(monday.getDate() + 4);
 
     const weekSessions = AttendTimetable.countSessionsForSubject(subjectId, monday, friday);
-    const weekAttended = allRecords.filter(r =>
+    const weekRecords = allRecords.filter(r =>
       r.subjectId === subjectId &&
-      COUNTED_AS_PRESENT.has(r.status) &&
       r.date >= AttendUtils.dateToStr(monday) &&
       r.date <= AttendUtils.dateToStr(friday) &&
       AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
-    ).length;
+    );
+    const weekSummary = AttendPolicy.calculate(weekRecords, weekSessions, policy);
+    const weekAttended = weekSummary.recognizedAttended;
 
-    return { weekSessions, weekAttended, weekRemaining: weekSessions - weekAttended };
+    return {
+      weekSessions: weekSummary.recognizedDenominator,
+      weekAttended,
+      weekRemaining: Math.max(0, weekSummary.recognizedDenominator - weekAttended)
+    };
   }
 
   /**
    * Compute overall stats across all subjects.
    */
   function getOverallStats(analyses) {
-    const totalAttended  = analyses.reduce((s,a) => s + a.effectiveAttended, 0);
-    const totalAbsent    = analyses.reduce((s,a) => s + a.rawAbsent, 0);
+    const totalAttended = analyses.reduce((s,a) => s + a.effectiveAttended, 0);
+    const totalActualAttended = analyses.reduce((s,a) => s + (a.actualAttended || 0), 0);
+    const totalAbsent = analyses.reduce((s,a) => s + a.rawAbsent, 0);
     const totalScheduled = analyses.reduce((s,a) => s + a.pastTotal, 0);
-    const totalFuture    = analyses.reduce((s,a) => s + a.futureTotal, 0);
-    const overallPct     = totalScheduled > 0 ? (totalAttended / totalScheduled) * 100 : 0;
+    const totalActualConducted = analyses.reduce((s,a) => s + (a.actualConducted || 0), 0);
+    const totalFuture = analyses.reduce((s,a) => s + a.futureTotal, 0);
+    const totalPendingExceptions = analyses.reduce((s,a) => s + (a.pendingExceptions || 0), 0);
+    const overallPct = totalScheduled > 0 ? (totalAttended / totalScheduled) * 100 : 0;
+    const overallActualPct = totalActualConducted > 0
+      ? (totalActualAttended / totalActualConducted) * 100 : 0;
 
     return {
       overallPct: AttendUtils.round(overallPct, 1),
+      overallActualPct: AttendUtils.round(overallActualPct, 1),
       totalAttended,
+      totalActualAttended,
       totalAbsent,
+      totalPendingExceptions,
       totalScheduled,
       totalFuture
     };
