@@ -91,7 +91,7 @@ GitHub Actions runs this test file on pushes and pull requests.
 
 The attendance policy engine is institution-agnostic and does not hard-code VTU or any universal condonation limit. It keeps these concepts separate:
 
-- **Actual attendance:** each conducted class is binary — Present (1) or Absent (0). Sessions marked as not held are excluded from the denominator. AttendAI does not assign fractional attendance for late arrival or early departure; the faculty's recorded outcome determines Present or Absent.
+- **Actual attendance:** each conducted class is binary — Present (1) or Absent (0). Sessions marked as not held are excluded from the denominator. Late arrival or early departure follows the outcome recorded by the faculty.
 - **Policy-recognized attendance:** applies an institutional adjustment only when the configured policy defines that adjustment and the exception has been marked approved.
 - **Potential adjustment:** a what-if estimate for submitted / under-review exceptions only when the policy explicitly defines how approval would affect the calculation. If the institution's rule is unknown, AttendAI does not invent a percentage.
 - **Personal planning target:** a student-selected target used for safe-absence and recovery estimates; it is not represented as the institution's official minimum.
