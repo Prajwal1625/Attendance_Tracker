@@ -7,9 +7,8 @@
 window.AttendAI = (function() {
 
   /**
-   * Statuses that count as "attended" in the eyes of VTU rules.
-   * Medical Leave and Duty Leave (with proper documentation) are
-   * counted as attended in most colleges.
+   * Legacy statuses retained for records created by earlier AttendAI versions.
+   * New absence reasons and approvals are evaluated by AttendPolicy instead.
    */
   const COUNTED_AS_PRESENT = new Set(['present', 'medical', 'duty']);
 
