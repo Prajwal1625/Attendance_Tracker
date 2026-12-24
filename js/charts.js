@@ -369,15 +369,9 @@ window.AttendCharts = (function() {
           const cancelled = sessionRecords.filter(r => r.status === 'cancelled').length;
           const conducted = Math.max(0, sessions.length - cancelled);
           const marked = sessionRecords.length;
-          const partialCredit = AttendPolicy.defaultPolicy().partialAttendanceCredit;
-          const attended = sessionRecords.reduce((sum, r) => {
-            if (AttendAI.COUNTED_AS_PRESENT.has(r.status)) return sum + 1;
-            if (r.status === 'partial') {
-              const fraction = Number.isFinite(r.attendanceFraction) ? r.attendanceFraction : partialCredit;
-              return sum + Math.max(0, Math.min(1, fraction));
-            }
-            return sum;
-          }, 0);
+          const attended = sessionRecords.filter(r =>
+            AttendAI.COUNTED_AS_PRESENT.has(r.status)
+          ).length;
           if (conducted === 0) {
             cellClass += ' no-class';
             tooltip = `${AttendUtils.formatDate(d,'day-month')} — All scheduled classes cancelled`;
@@ -391,8 +385,8 @@ window.AttendCharts = (function() {
             cellClass += ' all-absent';
             tooltip = `${AttendUtils.formatDate(d,'day-month')} — No conducted classes attended ✗`;
           } else {
-            cellClass += ' partial';
-            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended.toFixed(1)}/${conducted} attendance credit`;
+            cellClass += ' mixed';
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended.toFixed(1)}/${conducted} attended`;
           }
           cellClass += ' has-classes';
         }
@@ -407,7 +401,7 @@ window.AttendCharts = (function() {
     // Legend
     html += `<div class="cal-legend">
       <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--success)"></div> All Present</div>
-      <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--warning)"></div> Partial</div>
+      <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--warning)"></div> Mixed (present + absent)</div>
       <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--danger)"></div> All Absent</div>
       <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--bg-2); border:1px solid var(--border-s)"></div> Not Marked</div>
       <div class="cal-legend-item"><div class="cal-legend-dot" style="background:var(--bg-1)"></div> No Class</div>
