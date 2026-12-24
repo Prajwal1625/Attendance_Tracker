@@ -434,7 +434,7 @@ window.AttendApp = (function() {
       mark:'Record daily class attendance',
       subjects:'Subject-wise breakdown',
       analytics:'Trends & insights',
-      timetable:'Semester VII schedule',
+      timetable:(AttendTimetable.SEMESTER.name || 'Semester') + ' schedule',
       settings:'Preferences & data'
     };
     document.getElementById('page-heading').textContent = titles[page] || page;
@@ -504,6 +504,13 @@ window.AttendApp = (function() {
     const end   = AttendUtils.strToDate(AttendTimetable.SEMESTER.end);
     const now   = new Date();
     const pct   = AttendUtils.clamp(((now - start) / (end - start)) * 100, 0, 100);
+    const semester = AttendTimetable.SEMESTER;
+    document.title = 'AttendAI — Smart Attendance Tracker · ' + (semester.name || 'Semester');
+    const comparisonMeta = document.getElementById('comparison-meta');
+    if (comparisonMeta) comparisonMeta.textContent = 'Current semester · ' + _getPlanningTarget() + '% planning threshold shown';
+    const calendarMeta = document.getElementById('calendar-period-meta');
+    if (calendarMeta) calendarMeta.textContent = (semester.name || 'Semester') + ' · ' +
+      semester.start + ' to ' + semester.end;
     const fill  = document.getElementById('sem-fill');
     const pctEl = document.getElementById('sem-pct');
     if (fill)  fill.style.width = pct.toFixed(1) + '%';
