@@ -84,7 +84,7 @@ Supported timetable inputs:
 - **JSON:** a full AttendAI academic configuration using the versioned schema in `js/academic-config.js`.
 - **Manual entry:** use the session builder to add weekday, subject, time, session type and optional batch rows, or paste rows in the CSV template format. All entries are validated before applying.
 
-Every import is parsed and validated before it can change the active timetable. Overlapping sessions are surfaced as warnings. Applying a new configuration does not erase existing attendance records, but records that no longer match a scheduled session in the active configuration are excluded from current calculations. Export a CSV or JSON backup before replacing the timetable.
+Every import is parsed and validated before it can change the active timetable. Overlapping sessions are surfaced as warnings. Applying a new configuration does not erase existing attendance records. New records are tagged with the active cohort-scoped semester ID; analysis only uses records tagged for that semester, while legacy untagged records are retained through active semester date-range and session matching. Export a CSV or JSON backup before replacing the timetable.
 
 The bundled Semester VII timetable is retained as a clearly labelled demo/default for compatibility. It is not presented as the official timetable for another institution. Scanned timetable photos and Excel `.xlsx` workbooks are not parsed in this release; convert Excel files to CSV or enter the sessions using the template. Photo/OCR extraction requires a separate OCR or vision integration and a student review step.
 
