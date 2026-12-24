@@ -159,8 +159,10 @@ img, svg { display: block; }
 .onboarding-screen {
   position:fixed; inset:0;
   background: var(--overlay);
-  display:flex; align-items:center; justify-content:center;
+  display:flex; align-items:flex-start; justify-content:center;
   z-index:1000; padding:20px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
   backdrop-filter: blur(12px);
 }
 .onboard-card {
@@ -168,7 +170,11 @@ img, svg { display: block; }
   border: 1px solid var(--border-s);
   border-radius: var(--r-xl);
   padding: 44px 40px;
-  max-width: 500px; width:100%;
+  max-width: 760px; width:100%;
+  max-height: calc(100vh - 40px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  margin:auto 0;
   box-shadow: var(--shadow-lg);
   animation: slide-up 0.45s ease;
 }
