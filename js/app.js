@@ -14,6 +14,8 @@ window.AttendApp = (function() {
     academicConfig:   null,
     pendingAcademicConfig: null,
     pendingAcademicConfigSource: null,
+    onboardManualRows: [],
+    settingsManualRows: [],
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
     policyProfiles:   [],
@@ -227,6 +229,85 @@ window.AttendApp = (function() {
     return { name: file.name, text: await file.text() };
   }
 
+  function _manualRowsFor(scope) {
+    return scope === 'settings' ? _state.settingsManualRows : _state.onboardManualRows;
+  }
+
+  function _renderManualRows(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const container = document.getElementById(prefix + '-manual-rows');
+    if (!container) return;
+    const rows = _manualRowsFor(scope);
+    if (!rows.length) {
+      container.textContent = 'No manually added sessions yet.';
+      return;
+    }
+    container.innerHTML = rows.map((row, index) =>
+      '<div class="manual-row-chip"><span><strong>' + (index + 1) + '. ' +
+      _escapeHTML(row.day) + ' · ' + _escapeHTML(row.subjectId) + '</strong>' +
+      '<small>' + _escapeHTML(row.subjectName) + ' · ' + _escapeHTML(row.start) + '–' +
+      _escapeHTML(row.end) + ' · ' + _escapeHTML(row.sessionType) +
+      (row.batch ? ' · ' + _escapeHTML(row.batch) : '') + '</small></span></div>'
+    ).join('');
+  }
+
+  function addManualTimetableRow(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const field = name => document.getElementById(prefix + '-manual-' + name);
+    try {
+      const subjectId = field('subject-id').value.trim();
+      const subjectName = field('subject-name').value.trim();
+      const start = field('start').value;
+      const end = field('end').value;
+      const creditsText = field('credits').value.trim();
+      const credits = creditsText === '' ? 0 : Number(creditsText);
+      if (!subjectId || !subjectName) throw new Error('Enter both subject code and subject name.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || end <= start) {
+        throw new Error('Enter valid 24-hour start and end times; end must be later.');
+      }
+      if (!Number.isFinite(credits) || credits < 0 || credits > 30) {
+        throw new Error('Credits must be a number from 0 to 30.');
+      }
+      const row = {
+        day: field('day').value,
+        subjectId,
+        subjectName,
+        shortName: field('short-name').value.trim(),
+        credits,
+        faculty: field('faculty').value.trim(),
+        subjectType: field('subject-type').value,
+        start,
+        end,
+        sessionType: field('session-type').value,
+        batch: field('batch').value.trim()
+      };
+      if (!row.day) throw new Error('Choose a weekday.');
+      _manualRowsFor(scope).push(row);
+      field('subject-id').value = '';
+      field('subject-name').value = '';
+      field('short-name').value = '';
+      field('start').value = '';
+      field('end').value = '';
+      _renderManualRows(scope);
+      toast('Session added. Add the remaining slots, then validate the timetable.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    }
+  }
+
+  function clearManualTimetableRows(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    _manualRowsFor(scope).length = 0;
+    _renderManualRows(scope);
+    const preview = document.getElementById(prefix === 'settings' ? 'academic-import-preview' : 'onboard-import-preview');
+    if (preview) preview.classList.add('hidden');
+  }
+
+  function _manualRowsCSV(scope) {
+    const rows = _manualRowsFor(scope);
+    return rows.length ? AttendTimetableImport.rowsToCSV(rows) : '';
+  }
+
   function _mergeStudentIntoAcademicConfig(config, profile) {
     const copy = JSON.parse(JSON.stringify(config));
     copy.profile = {
@@ -266,7 +347,8 @@ window.AttendApp = (function() {
       const profile = _getOnboardingProfile();
       const semester = _getOnboardingSemester();
       const selectedFile = await _readSelectedFile('onboard-timetable-file');
-      const manualCSV = document.getElementById('onboard-timetable-csv').value.trim();
+      const pastedCSV = document.getElementById('onboard-timetable-csv').value.trim();
+      const manualCSV = pastedCSV || _manualRowsCSV('onboarding');
       let config;
       let source = 'demo';
 
@@ -282,7 +364,7 @@ window.AttendApp = (function() {
           throw new Error('Choose a .csv or .json timetable file.');
         }
       } else if (manualCSV) {
-        source = 'csv';
+        source = pastedCSV ? 'csv' : 'manual';
         config = AttendTimetableImport.parseCSVTimetable(manualCSV, { profile, semester });
       } else {
         const demoToggle = document.getElementById('onboard-use-demo');
@@ -1346,8 +1428,9 @@ window.AttendApp = (function() {
   async function previewAcademicImport() {
     try {
       const selectedFile = await _readSelectedFile('academic-import-file');
-      const manualCSV = document.getElementById('academic-manual-csv').value.trim();
-      if (!selectedFile && !manualCSV) throw new Error('Choose a CSV/JSON file or paste timetable CSV rows first.');
+      const pastedCSV = document.getElementById('academic-manual-csv').value.trim();
+      const manualCSV = pastedCSV || _manualRowsCSV('settings');
+      if (!selectedFile && !manualCSV) throw new Error('Choose a CSV/JSON file, paste timetable rows, or add sessions manually.');
 
       let config;
       if (selectedFile && /\.json$/i.test(selectedFile.name)) {
@@ -1360,6 +1443,7 @@ window.AttendApp = (function() {
           holidays: active.holidays
         });
       } else if (manualCSV) {
+        source = pastedCSV ? 'csv' : 'manual';
         const active = _state.academicConfig || AttendTimetable.getAcademicConfig(_state.profile || {});
         config = AttendTimetableImport.parseCSVTimetable(manualCSV, {
           profile: _state.profile || {},
@@ -1404,6 +1488,8 @@ window.AttendApp = (function() {
       await _commitAcademicConfig(_state.pendingAcademicConfig);
       _state.pendingAcademicConfig = null;
       _state.pendingAcademicConfigSource = null;
+      _state.settingsManualRows.length = 0;
+      _renderManualRows('settings');
       await loadSettings();
       toast('Academic configuration applied. Existing attendance records were preserved.', 'success');
     } catch (error) {
@@ -1742,6 +1828,8 @@ window.AttendApp = (function() {
     completeOnboarding,
     previewOnboardingTimetable,
     previewAcademicImport,
+    addManualTimetableRow,
+    clearManualTimetableRows,
     applyAcademicImport,
     saveAcademicSemester,
     downloadTimetableTemplate,
