@@ -300,7 +300,7 @@ test('Manual timetable builder creates validated sessions during onboarding', as
     await page.locator('#onboard-manual-end').fill(end);
     await page.locator('#onboard-manual-session-type').selectOption('T');
     await page.locator('#onboard-manual-batch').fill('A');
-    await page.locator('button[onclick="AttendApp.addManualTimetableRow(\\'onboarding\\')"]').click();
+    await page.locator('button[onclick*="addManualTimetableRow"]').click();
   };
 
   await addSession('Monday', '09:00', '09:55');
