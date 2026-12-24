@@ -7,6 +7,7 @@ global.window = global.window || {};
 require('../js/academic-config.js');
 global.AttendAcademics = window.AttendAcademics;
 require('../js/utils.js');
+global.AttendUtils = window.AttendUtils;
 require('../js/timetable.js');
 
 const Timetable = window.AttendTimetable;
