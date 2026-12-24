@@ -109,3 +109,12 @@ Each conducted class is recorded as exactly one of:
 - **Not Held:** the class did not take place and is excluded from the conducted-session denominator.
 
 Late arrival or leaving early is not a separate attendance value. The faculty's decision is recorded as Present or Absent. New database writes reject fractional or unsupported attendance statuses. Legacy `partial` and `late` records, if present, are treated as full absences; historical `medical` and `duty` records retain their older full-credit interpretation for backward compatibility.
+
+
+## Institution and cohort policy profiles
+
+Students can record their institution, programme, branch, admission year and scheme in **Settings → Profile**. Policy profiles can be saved by institution, policy/version, effective date and cohort scope (programme, branch, scheme, and admission-year range). The app applies a saved profile only when its scope matches the student's saved profile; ambiguous or mismatched profiles are not auto-applied.
+
+Each profile contains an optional official attendance minimum and reason-specific exception rules for medical reasons, official activities, emergencies, personal reasons and other cases. Policy profiles are saved locally in IndexedDB. A student-entered profile is labelled **unverified**; an optional source URL is a reference supplied by the student, not an independent verification. Use the official college regulation for the applicable admission cohort before relying on any adjustment. Creating a policy profile does not change the binary session outcome: a conducted class remains Present (1) or Absent (0), and an approved exception is handled separately by the configured policy engine.
+
+Policy profiles are versioned by saving a new profile for each updated regulation. The current student app stores a locally selected active profile; institutional publication, authenticated approvals, cloud sharing and secure document uploads are future work.
