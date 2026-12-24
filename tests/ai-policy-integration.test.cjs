@@ -42,12 +42,13 @@ global.AttendUtils = {
   fmtPct: value => Number(value).toFixed(1) + '%'
 };
 global.AttendTimetable = {
-  SEMESTER: { start: semesterStart, end: semesterEnd },
+  SEMESTER: { id: 'semester-test-1', start: semesterStart, end: semesterEnd },
   SUBJECTS: [{ id: 'S1' }],
   countSessionsForSubject: (subjectId, fromDate, toDate) => {
     return toDate <= today ? 4 : 2;
   },
   isSessionScheduled: () => true,
+  isRecordInActiveSemester: record => Boolean(record && record.date >= semesterStart && record.date <= semesterEnd && (!record.semesterId || record.semesterId === 'semester-test-1')),
   getSubject: () => ({ name: 'Subject One', code: 'S1' })
 };
 require('../js/attendance-policy.js');
