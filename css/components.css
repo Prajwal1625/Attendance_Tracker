@@ -287,7 +287,7 @@
 .cal-cell.future { background:var(--bg-1); opacity:0.4; }
 .cal-cell.all-present { background:var(--success); border-color:var(--success-border); }
 .cal-cell.all-absent { background:var(--danger); border-color:var(--danger-border); }
-.cal-cell.partial { background:var(--warning); border-color:var(--warning-border); }
+.cal-cell.mixed { background:var(--warning); border-color:var(--warning-border); }
 .cal-cell.unmarked { background:var(--bg-2); border-color:var(--border-s); }
 
 .cal-legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:16px; }
