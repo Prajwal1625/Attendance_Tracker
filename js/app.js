@@ -13,6 +13,8 @@ window.AttendApp = (function() {
     profile:          null,   // { name, usn, batch }
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
+    policyProfiles:   [],
+    activePolicyProfileId: null,
     absenceDraft:     null,
     theme:            'dark',
     allRecords:       [],
@@ -25,6 +27,22 @@ window.AttendApp = (function() {
     overrideDate:     null    // date string being edited in modal
   };
 
+  function _getPlanningTarget() {
+    const personal = Number.isFinite(Number(_state.target)) ? Number(_state.target) : 0;
+    const configuredMinimum = _state.policy && Number.isFinite(Number(_state.policy.officialMinimum))
+      ? Number(_state.policy.officialMinimum) : 0;
+    return Math.max(personal, configuredMinimum);
+  }
+
+  function _getPlanningTargetDescription() {
+    const official = _state.policy ? _state.policy.officialMinimum : null;
+    if (official === null || official === undefined) {
+      return 'Personal planning target: ' + _state.target + '%.';
+    }
+    return 'Personal target: ' + _state.target + '% · Official minimum configured: ' +
+      official + '% · Forecasts use ' + _getPlanningTarget() + '%.';
+  }
+
   /* ── INIT ───────────────────────────────────────────────────── */
   async function init() {
     try {
@@ -34,9 +52,23 @@ window.AttendApp = (function() {
       _setLoad('Loading profile…', 35);
       _state.profile  = await AttendDB.getSetting('profile');
       _state.target   = await AttendDB.getSetting('target', 87);
-      _state.policy   = AttendPolicy.normalizePolicy(
-        await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy())
+      _state.policyProfiles = AttendPolicyProfiles.sanitizeProfiles(
+        await AttendDB.getSetting('attendancePolicyProfiles', [])
       );
+      _state.activePolicyProfileId = await AttendDB.getSetting('activeAttendancePolicyProfileId', null);
+      const savedPolicy = await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy());
+      const activePolicyProfile = _state.policyProfiles.find(profile => profile.id === _state.activePolicyProfileId);
+      if (activePolicyProfile && AttendPolicyProfiles.matchesStudent(activePolicyProfile, _state.profile || {})) {
+        _state.policy = AttendPolicyProfiles.toAttendancePolicy(activePolicyProfile, _state.target);
+      } else if (_state.activePolicyProfileId) {
+        // Never keep applying a previously selected policy after the student cohort changes.
+        _state.activePolicyProfileId = null;
+        _state.policy = AttendPolicy.defaultPolicy();
+        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+        await AttendDB.setSetting('attendancePolicy', _state.policy);
+      } else {
+        _state.policy = AttendPolicy.normalizePolicy(savedPolicy);
+      }
       _state.theme    = await AttendDB.getSetting('theme', 'dark');
 
       _setLoad('Loading attendance data…', 55);
@@ -270,12 +302,14 @@ window.AttendApp = (function() {
   /* ── DASHBOARD ──────────────────────────────────────────────── */
   async function loadDashboard() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     // Greeting
     const p = _state.profile || {};
     document.getElementById('page-heading').textContent = `Hi, ${p.name || 'Student'}! 👋`;
     document.getElementById('page-sub').textContent     = AttendUtils.getGreeting();
+    const greetingSub = document.getElementById('greeting-sub');
+    if (greetingSub) greetingSub.textContent = _getPlanningTargetDescription();
 
     // Overall stats
     const overall = AttendAI.getOverallStats(_state.analyses);
@@ -287,7 +321,7 @@ window.AttendApp = (function() {
     AttendCharts.drawRingChart(
       'overall-ring-chart',
       overall.overallPct,
-      _state.target
+      _getPlanningTarget()
     );
     document.getElementById('overall-pct-text').textContent = AttendUtils.fmtPct(overall.overallPct);
     const actualText = document.getElementById('overall-actual-text');
@@ -337,7 +371,7 @@ window.AttendApp = (function() {
       banner.innerHTML = `<div class="banner-icon">✅</div>
         <div class="banner-content">
           <strong>All subjects on track!</strong>
-          <p>Keep it up — you are maintaining your ${_state.target}% personal planning target.</p>
+          <p>Keep it up — you are on track for the ${_getPlanningTarget()}% planning threshold.</p>
         </div>`;
       banner.classList.remove('hidden');
     } else {
@@ -354,7 +388,7 @@ window.AttendApp = (function() {
       if (!sub) return '';
       const pct    = analysis.currentPct;
       const pctVal = pct !== null ? pct : 0;
-      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
+      const color  = AttendUtils.pctColorVar(pctVal, _getPlanningTarget());
       const alertIcon = analysis.alertLevel === 'critical' ? '🚨'
                       : analysis.alertLevel === 'warning'  ? '⚠️' : '✅';
       let statusHtml = '';
@@ -367,7 +401,7 @@ window.AttendApp = (function() {
       }
 
       const barWidth = Math.min(100, pctVal).toFixed(1);
-      const targetLeft = Math.min(99, _state.target);
+      const targetLeft = Math.min(99, _getPlanningTarget());
 
       return `<div class="subject-card" style="--subject-color:${sub.color}">
         <div class="sc-header">
@@ -455,7 +489,7 @@ window.AttendApp = (function() {
       const dayRecs  = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -593,7 +627,7 @@ window.AttendApp = (function() {
       const dayRecs = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -612,7 +646,7 @@ window.AttendApp = (function() {
     await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -655,7 +689,7 @@ window.AttendApp = (function() {
   /* ── SUBJECTS PAGE ──────────────────────────────────────────── */
   async function loadSubjects() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     const el = document.getElementById('subjects-container');
     if (!el) return;
@@ -665,8 +699,8 @@ window.AttendApp = (function() {
       if (!a) return '';
       const pct   = a.currentPct;
       const pctVal = pct !== null ? pct : 0;
-      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
-      const insight = AttendAI.getInsightText(a, _state.target);
+      const color  = AttendUtils.pctColorVar(pctVal, _getPlanningTarget());
+      const insight = AttendAI.getInsightText(a, _getPlanningTarget());
       const barW    = Math.min(100, pctVal).toFixed(1);
 
       return `<div class="subject-detail-card" style="border-left:4px solid ${sub.color}">
@@ -682,7 +716,7 @@ window.AttendApp = (function() {
         <div class="sdc-progress">
           <div class="sdc-bar">
             <div class="sdc-fill" style="width:${barW}%;background:linear-gradient(90deg,${sub.color},${color})"></div>
-            <div class="sdc-target" style="left:${_state.target}%"></div>
+            <div class="sdc-target" style="left:${_getPlanningTarget()}%"></div>
           </div>
         </div>
         <div class="sdc-grid">
@@ -717,13 +751,13 @@ window.AttendApp = (function() {
   /* ── ANALYTICS ──────────────────────────────────────────────── */
   async function loadAnalytics() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     // Small delay to ensure canvas is in DOM
     await _delay(50);
-    AttendCharts.drawTrendChart('trend-chart',      _state.allRecords, _state.target);
-    AttendCharts.drawComparisonChart('comparison-chart', _state.analyses, _state.target);
-    AttendCharts.drawCalendarHeatmap('calendar-heatmap', _state.allRecords, _state.target);
+    AttendCharts.drawTrendChart('trend-chart',      _state.allRecords, _getPlanningTarget());
+    AttendCharts.drawComparisonChart('comparison-chart', _state.analyses, _getPlanningTarget());
+    AttendCharts.drawCalendarHeatmap('calendar-heatmap', _state.allRecords, _getPlanningTarget());
   }
 
   /* ── TIMETABLE PAGE ─────────────────────────────────────────── */
@@ -791,15 +825,175 @@ window.AttendApp = (function() {
     const target = _state.target;
     const theme  = _state.theme;
 
-    const si = document.getElementById('s-name');  if (si) si.value = p.name || '';
+    const sn = document.getElementById('s-name');  if (sn) sn.value = p.name || '';
     const su = document.getElementById('s-usn');   if (su) su.value = p.usn  || '';
+    const si = document.getElementById('s-institution'); if (si) si.value = p.institutionName || '';
+    const sp = document.getElementById('s-programme'); if (sp) sp.value = p.programme || '';
+    const sbn = document.getElementById('s-branch'); if (sbn) sbn.value = p.branch || '';
+    const say = document.getElementById('s-admission-year'); if (say) say.value = p.admissionYear || '';
+    const ssc = document.getElementById('s-scheme'); if (ssc) ssc.value = p.scheme || '';
     const sb = document.getElementById('s-batch'); if (sb) sb.value = p.batch || 'B1';
     const st = document.getElementById('s-target');if (st) st.value = target;
     const dt = document.getElementById('dark-toggle'); if (dt) dt.checked = theme === 'dark';
 
-    // Load holidays
+    // Load holidays and institution policy profiles
     _state.holidays = await AttendDB.getHolidays();
     _renderHolidayList();
+    _state.policyProfiles = AttendPolicyProfiles.sanitizeProfiles(
+      await AttendDB.getSetting('attendancePolicyProfiles', _state.policyProfiles)
+    );
+    _renderPolicyProfiles();
+  }
+
+  function _escapeHTML(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, char => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    })[char]);
+  }
+
+  function _renderPolicyProfiles() {
+    const select = document.getElementById('policy-profile-select');
+    const list = document.getElementById('policy-profile-list');
+    const summary = document.getElementById('policy-active-summary');
+    if (!select || !list || !summary) return;
+
+    const previous = _state.activePolicyProfileId || select.value;
+    select.innerHTML = '<option value="">Choose a saved policy profile…</option>' +
+      _state.policyProfiles.map(profile => {
+        const label = profile.institutionName + ' · ' + profile.policyName + ' v' + profile.version;
+        return '<option value="' + _escapeHTML(profile.id) + '">' + _escapeHTML(label) + '</option>';
+      }).join('');
+    if (_state.policyProfiles.some(profile => profile.id === previous)) select.value = previous;
+
+    const active = _state.policyProfiles.find(profile => profile.id === _state.activePolicyProfileId);
+    if (active) {
+      summary.innerHTML = '<strong>Active:</strong> ' + _escapeHTML(active.institutionName) +
+        ' · ' + _escapeHTML(active.policyName) + ' v' + _escapeHTML(active.version) +
+        '<br><span>Scope: ' + _escapeHTML(AttendPolicyProfiles.describeScope(active)) +
+        ' · Official minimum: ' + (active.officialMinimum === null || active.officialMinimum === undefined ? 'Not specified' : _escapeHTML(active.officialMinimum + '%')) +
+        ' · Student-entered / unverified copy</span>';
+    } else {
+      summary.textContent = 'No institution policy profile is active. Actual attendance will still be tracked normally; no exception adjustment is assumed.';
+    }
+
+    if (_state.policyProfiles.length === 0) {
+      list.innerHTML = '<p class="toggle-desc">No saved policy profiles yet.</p>';
+    } else {
+      list.innerHTML = _state.policyProfiles.slice().reverse().map(profile => {
+        const isActive = profile.id === _state.activePolicyProfileId;
+        return '<div class="policy-profile-item' + (isActive ? ' is-active' : '') + '">' +
+          '<div><strong>' + _escapeHTML(profile.institutionName) + ' · ' +
+          _escapeHTML(profile.policyName) + ' v' + _escapeHTML(profile.version) + '</strong>' +
+          '<span>' + _escapeHTML(AttendPolicyProfiles.describeScope(profile)) +
+          ' · Effective ' + _escapeHTML(profile.effectiveFrom) + ' · Not verified</span></div>' +
+          (isActive ? '<b>Active</b>' : '') + '</div>';
+      }).join('');
+    }
+  }
+
+  async function _deactivatePolicyProfile() {
+    _state.activePolicyProfileId = null;
+    _state.policy = AttendPolicy.defaultPolicy();
+    await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    _renderPolicyProfiles();
+  }
+
+  async function _activatePolicyProfile(profile) {
+    const validation = AttendPolicyProfiles.validateProfile(profile);
+    if (!validation.valid) {
+      toast(validation.errors.join(' '), 'error');
+      return false;
+    }
+    if (!AttendPolicyProfiles.matchesStudent(profile, _state.profile || {})) {
+      toast('This policy does not match your saved institution and admission cohort. Update your Student Profile first.', 'warning');
+      return false;
+    }
+
+    _state.activePolicyProfileId = profile.id;
+    _state.policy = AttendPolicyProfiles.toAttendancePolicy(profile, _state.target);
+    await AttendDB.setSetting('activeAttendancePolicyProfileId', profile.id);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    _renderPolicyProfiles();
+    return true;
+  }
+
+  async function applySelectedPolicyProfile() {
+    const selectedId = document.getElementById('policy-profile-select').value;
+    const profile = _state.policyProfiles.find(item => item.id === selectedId);
+    if (!profile) {
+      toast('Choose a saved policy profile first.', 'warning');
+      return;
+    }
+    if (await _activatePolicyProfile(profile)) {
+      toast('Institution policy profile applied. Its source has not been independently verified.', 'success');
+    }
+  }
+
+  function _readPolicyReasonRules() {
+    const rules = {};
+    Object.keys(AttendPolicy.REASONS).forEach(reason => {
+      rules[reason] = {
+        eligibleForReview: document.getElementById('rule-' + reason + '-eligible').checked,
+        requiresEvidence: document.getElementById('rule-' + reason + '-evidence').checked,
+        onApproval: document.getElementById('rule-' + reason + '-outcome').value
+      };
+    });
+    return rules;
+  }
+
+  async function savePolicyProfile() {
+    const parseYear = id => {
+      const value = document.getElementById(id).value.trim();
+      return value === '' ? null : Number(value);
+    };
+    const minimumRaw = document.getElementById('policy-official-minimum').value.trim();
+    const profile = {
+      schemaVersion: AttendPolicyProfiles.SCHEMA_VERSION,
+      id: 'policy-' + Date.now().toString(36),
+      institutionName: document.getElementById('policy-institution-name').value.trim(),
+      policyName: document.getElementById('policy-name').value.trim(),
+      version: document.getElementById('policy-version').value.trim(),
+      effectiveFrom: document.getElementById('policy-effective-from').value,
+      sourceReference: document.getElementById('policy-source-reference').value.trim(),
+      programme: document.getElementById('policy-programme').value.trim(),
+      branch: document.getElementById('policy-branch').value.trim(),
+      scheme: document.getElementById('policy-scheme').value.trim(),
+      admissionYearStart: parseYear('policy-admission-from'),
+      admissionYearEnd: parseYear('policy-admission-to'),
+      officialMinimum: minimumRaw === '' ? null : Number(minimumRaw),
+      reasonRules: _readPolicyReasonRules(),
+      createdAt: new Date().toISOString(),
+      verified: false
+    };
+
+    const validation = AttendPolicyProfiles.validateProfile(profile);
+    if (!validation.valid) {
+      toast(validation.errors.join(' '), 'error');
+      return;
+    }
+    const profiles = _state.policyProfiles.concat(profile);
+    _state.policyProfiles = profiles;
+    await AttendDB.setSetting('attendancePolicyProfiles', profiles);
+    _renderPolicyProfiles();
+
+    const matches = AttendPolicyProfiles.findMatches(profiles, _state.profile || {});
+    if (matches.length === 1) {
+      await _activatePolicyProfile(matches[0]);
+      toast('Policy profile saved and applied to your matching cohort. It remains unverified.', 'success');
+    } else if (matches.length > 1) {
+      toast('Policy profile saved. Multiple profiles match your cohort; choose the correct version manually.', 'info');
+    } else {
+      toast('Policy profile saved. It does not match the current Student Profile, so it was not applied.', 'info');
+    }
   }
 
   function _renderHolidayList() {
@@ -830,13 +1024,42 @@ window.AttendApp = (function() {
     const name  = document.getElementById('s-name').value.trim();
     const usn   = document.getElementById('s-usn').value.trim();
     const batch = document.getElementById('s-batch').value;
+    const institutionName = document.getElementById('s-institution').value.trim();
+    const programme = document.getElementById('s-programme').value.trim();
+    const branch = document.getElementById('s-branch').value.trim();
+    const admissionYearRaw = document.getElementById('s-admission-year').value.trim();
+    const scheme = document.getElementById('s-scheme').value.trim();
+    const admissionYear = admissionYearRaw === '' ? null : Number(admissionYearRaw);
     if (!name) { toast('Name cannot be empty', 'error'); return; }
-    const profile = { name, usn, batch };
+    if (admissionYear !== null && (!Number.isInteger(admissionYear) || admissionYear < 2000 || admissionYear > 2100)) {
+      toast('Enter a valid admission year (2000–2100).', 'error');
+      return;
+    }
+    const profile = { name, usn, batch, institutionName, programme, branch, admissionYear, scheme };
     await AttendDB.setSetting('profile', profile);
     _state.profile = profile;
     AttendTimetable.setBatch(batch);
     _updateSidebarStudent();
-    toast('✅ Profile saved!', 'success');
+
+    const matches = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
+    if (matches.length === 1) {
+      await _activatePolicyProfile(matches[0]);
+      toast('Profile saved and matching institution policy applied.', 'success');
+    } else if (matches.length > 1) {
+      const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+      if (!active || !AttendPolicyProfiles.matchesStudent(active, profile)) {
+        await _deactivatePolicyProfile();
+      }
+      _renderPolicyProfiles();
+      toast('Profile saved. More than one policy matches; select the correct version in Settings.', 'warning');
+    } else {
+      const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+      if (active && !AttendPolicyProfiles.matchesStudent(active, profile)) {
+        await _deactivatePolicyProfile();
+      }
+      _renderPolicyProfiles();
+      toast('Profile saved. No saved policy matches this cohort; actual attendance tracking remains active.', 'info');
+    }
   }
 
   async function saveTarget() {
@@ -846,7 +1069,13 @@ window.AttendApp = (function() {
     _state.policy.personalTarget = t;
     await AttendDB.setSetting('target', t);
     await AttendDB.setSetting('attendancePolicy', _state.policy);
-    toast('🎯 Target updated to ' + t + '%', 'success');
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    const targetDescription = document.getElementById('greeting-sub');
+    if (targetDescription) targetDescription.textContent = _getPlanningTargetDescription();
+    toast('🎯 Personal target updated to ' + t + '%. Forecasts use the higher configured threshold.', 'success');
   }
 
   async function addHoliday() {
@@ -938,12 +1167,12 @@ window.AttendApp = (function() {
     const el = document.getElementById('notif-items');
     if (!el) return;
 
-    const alerts = AttendAI.buildAlertMessages(_state.analyses, _state.target);
+    const alerts = AttendAI.buildAlertMessages(_state.analyses, _getPlanningTarget());
 
     if (alerts.length === 0) {
       el.innerHTML = `<div class="notif-item safe">
         <span class="ni-icon">✅</span>
-        <div><strong>All good!</strong><p>All subjects are on track for ${_state.target}%+</p></div>
+        <div><strong>All good!</strong><p>All subjects are on track for ${_getPlanningTarget()}%+</p></div>
       </div>`;
     } else {
       el.innerHTML = alerts.map(a => `
@@ -1151,6 +1380,8 @@ window.AttendApp = (function() {
     goToToday,
     saveProfile,
     saveTarget,
+    savePolicyProfile,
+    applySelectedPolicyProfile,
     addHoliday,
     removeHoliday,
     exportCSV,

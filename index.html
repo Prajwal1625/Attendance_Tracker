@@ -361,6 +361,26 @@
               <input type="text" id="s-usn" class="form-input" placeholder="USN">
             </div>
             <div class="form-group">
+              <label class="form-label">Institution / College</label>
+              <input type="text" id="s-institution" class="form-input" placeholder="Your college or university">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Programme</label>
+              <input type="text" id="s-programme" class="form-input" placeholder="e.g. B.E.">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Branch / Department</label>
+              <input type="text" id="s-branch" class="form-input" placeholder="e.g. AI & Data Science">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Admission Year</label>
+              <input type="number" id="s-admission-year" class="form-input" min="2000" max="2100" placeholder="e.g. 2025">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Scheme / Curriculum (optional)</label>
+              <input type="text" id="s-scheme" class="form-input" placeholder="e.g. 2025 scheme">
+            </div>
+            <div class="form-group">
               <label class="form-label">Lab Batch</label>
               <select id="s-batch" class="form-input">
                 <option value="B1">Batch B1 — DL&amp;RL Lab: Wed | SML Lab: Fri</option>
@@ -384,15 +404,123 @@
             </div>
           </div>
 
-          <div class="settings-card">
-            <h3 class="settings-title">🏫 Institution Attendance Policy</h3>
-            <p class="danger-desc">No institution policy is configured yet. AttendAI will track actual attendance and record genuine absence reasons without automatically converting them into attendance credit. Institution-specific adjustments will apply only after a policy is configured.</p>
-            <div class="toggle-desc">Medical, official-activity and emergency exceptions are currently marked as requiring institutional policy review.</div>
+          <div class="settings-card" id="institution-policy-card">
+            <h3 class="settings-title">🏫 Institution & Cohort Attendance Policies</h3>
+            <p class="danger-desc">Save different policy versions for different colleges, programmes, branches and admission cohorts. AttendAI does not hard-code a university's rules. A profile entered by a student is an unverified copy until checked against the official regulation.</p>
+            <div class="form-group">
+              <label class="form-label" for="policy-profile-select">Saved policy profiles</label>
+              <select id="policy-profile-select" class="form-input">
+                <option value="">No saved profiles yet</option>
+              </select>
+            </div>
+            <div id="policy-profile-scope" class="toggle-desc">Select a profile to see the cohort it applies to.</div>
+            <button class="btn-primary" type="button" onclick="AttendApp.applySelectedPolicyProfile()">Apply to my attendance</button>
+            <div id="policy-active-summary" class="policy-active-summary" aria-live="polite">No institution policy profile is active. Actual attendance will still be tracked normally.</div>
+            <div id="policy-profile-list" class="policy-profile-list"></div>
+
+            <details class="policy-editor">
+              <summary>＋ Create a policy profile / new policy version</summary>
+              <div class="policy-editor-body">
+                <p class="toggle-desc">Use the official regulation or handbook to enter the policy. The form saves a local reference; it does not verify the document or create an official college endorsement.</p>
+                <div class="policy-form-grid">
+                  <div class="form-group">
+                    <label class="form-label" for="policy-institution-name">Institution name *</label>
+                    <input type="text" id="policy-institution-name" class="form-input" placeholder="College / university name">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-name">Policy / regulation name *</label>
+                    <input type="text" id="policy-name" class="form-input" placeholder="Academic Regulations">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-version">Version / academic year *</label>
+                    <input type="text" id="policy-version" class="form-input" placeholder="e.g. 2025–26">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-effective-from">Effective from *</label>
+                    <input type="date" id="policy-effective-from" class="form-input">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-programme">Programme (blank = all)</label>
+                    <input type="text" id="policy-programme" class="form-input" placeholder="e.g. B.E.">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-branch">Branch / department (blank = all)</label>
+                    <input type="text" id="policy-branch" class="form-input" placeholder="e.g. AI & Data Science">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-scheme">Scheme / curriculum (blank = all)</label>
+                    <input type="text" id="policy-scheme" class="form-input" placeholder="e.g. 2025 scheme">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label">Admission-year range (blank = all years)</label>
+                    <div class="policy-year-range">
+                      <input type="number" id="policy-admission-from" class="form-input" min="2000" max="2100" placeholder="From">
+                      <input type="number" id="policy-admission-to" class="form-input" min="2000" max="2100" placeholder="To">
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-official-minimum">Official minimum attendance (%)</label>
+                    <input type="number" id="policy-official-minimum" class="form-input" min="0" max="100" step="0.01" placeholder="Leave blank if unspecified">
+                  </div>
+                  <div class="form-group">
+                    <label class="form-label" for="policy-source-reference">Official source URL / reference (optional)</label>
+                    <input type="url" id="policy-source-reference" class="form-input" placeholder="https://college.edu/regulations.pdf">
+                  </div>
+                </div>
+
+                <h4 class="policy-rules-heading">Absence exception rules</h4>
+                <p class="toggle-desc">Choose how the institution treats an exception after approval. Medical / official activity remains an Absent record until the configured adjustment is applied.</p>
+                <div class="policy-rules-table">
+                  <div class="policy-rules-header"><span>Reason</span><span>Eligible for review</span><span>Evidence expected</span><span>After approval</span></div>
+                  <div class="policy-rule-row">
+                    <strong>Medical</strong>
+                    <label><input type="checkbox" id="rule-medical-eligible" checked> Yes</label>
+                    <label><input type="checkbox" id="rule-medical-evidence"> Yes</label>
+                    <select id="rule-medical-outcome" class="form-input">
+                      <option value="institution_decides">Institution decides</option><option value="count_as_attended">Count as attended</option><option value="exclude_from_denominator">Exclude from denominator</option><option value="condonation_only">Condonation only</option><option value="no_adjustment">No adjustment</option>
+                    </select>
+                  </div>
+                  <div class="policy-rule-row">
+                    <strong>Official activity (NSS / NCC / sports)</strong>
+                    <label><input type="checkbox" id="rule-official_activity-eligible" checked> Yes</label>
+                    <label><input type="checkbox" id="rule-official_activity-evidence"> Yes</label>
+                    <select id="rule-official_activity-outcome" class="form-input">
+                      <option value="institution_decides">Institution decides</option><option value="count_as_attended">Count as attended</option><option value="exclude_from_denominator">Exclude from denominator</option><option value="condonation_only">Condonation only</option><option value="no_adjustment">No adjustment</option>
+                    </select>
+                  </div>
+                  <div class="policy-rule-row">
+                    <strong>Emergency</strong>
+                    <label><input type="checkbox" id="rule-emergency-eligible" checked> Yes</label>
+                    <label><input type="checkbox" id="rule-emergency-evidence"> Yes</label>
+                    <select id="rule-emergency-outcome" class="form-input">
+                      <option value="institution_decides">Institution decides</option><option value="count_as_attended">Count as attended</option><option value="exclude_from_denominator">Exclude from denominator</option><option value="condonation_only">Condonation only</option><option value="no_adjustment">No adjustment</option>
+                    </select>
+                  </div>
+                  <div class="policy-rule-row">
+                    <strong>Personal</strong>
+                    <label><input type="checkbox" id="rule-personal-eligible"> Yes</label>
+                    <label><input type="checkbox" id="rule-personal-evidence"> Yes</label>
+                    <select id="rule-personal-outcome" class="form-input">
+                      <option value="no_adjustment">No adjustment</option><option value="institution_decides">Institution decides</option><option value="count_as_attended">Count as attended</option><option value="exclude_from_denominator">Exclude from denominator</option><option value="condonation_only">Condonation only</option>
+                    </select>
+                  </div>
+                  <div class="policy-rule-row">
+                    <strong>Other</strong>
+                    <label><input type="checkbox" id="rule-other-eligible" checked> Yes</label>
+                    <label><input type="checkbox" id="rule-other-evidence"> Yes</label>
+                    <select id="rule-other-outcome" class="form-input">
+                      <option value="institution_decides">Institution decides</option><option value="count_as_attended">Count as attended</option><option value="exclude_from_denominator">Exclude from denominator</option><option value="condonation_only">Condonation only</option><option value="no_adjustment">No adjustment</option>
+                    </select>
+                  </div>
+                </div>
+                <button class="btn-primary" type="button" onclick="AttendApp.savePolicyProfile()">Save policy profile as a new version</button>
+              </div>
+            </details>
           </div>
 
           <div class="settings-card">
             <h3 class="settings-title">🎯 Personal Planning Target</h3>
-            <p class="danger-desc">Used for your personal safe-absence and recovery estimates. It is not an institution's official minimum.</p>
+            <p class="danger-desc">This is your own goal, separate from the college's official minimum. Forecasts use whichever configured threshold is higher.</p>
             <div class="form-group">
               <label class="form-label">Your target (%)</label>
               <input type="number" id="s-target" class="form-input" value="87" min="0" max="100">
@@ -603,6 +731,7 @@
 <script src="js/db.js"></script>
 <script src="js/timetable.js"></script>
 <script src="js/attendance-policy.js"></script>
+<script src="js/policy-profiles.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/app.js"></script>

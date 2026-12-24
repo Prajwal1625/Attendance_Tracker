@@ -131,3 +131,45 @@ test('Bulk marking records full Present or Absent outcomes only', async ({ page 
   records = await page.evaluate(() => window.AttendDB.getAllAttendance());
   expect(records.every(r => r.status === 'present')).toBe(true);
 });
+
+test('Student cohort matches and activates a saved institution policy profile', async ({ page }) => {
+  await launchApp(page);
+  await page.locator('#nav-settings').click();
+
+  await page.locator('#s-institution').fill('Example Autonomous University');
+  await page.locator('#s-programme').fill('B.E.');
+  await page.locator('#s-branch').fill('Computer Science');
+  await page.locator('#s-admission-year').fill('2026');
+  await page.locator('#s-scheme').fill('2025');
+  await page.locator('#page-settings button[onclick="AttendApp.saveProfile()"]').click();
+
+  await page.locator('#page-settings .policy-editor summary').click();
+  await page.locator('#policy-institution-name').fill('Example Autonomous University');
+  await page.locator('#policy-name').fill('Academic Attendance Regulations');
+  await page.locator('#policy-version').fill('2026.1');
+  await page.locator('#policy-effective-from').fill('2026-06-01');
+  await page.locator('#policy-programme').fill('B.E.');
+  await page.locator('#policy-branch').fill('Computer Science');
+  await page.locator('#policy-scheme').fill('2025');
+  await page.locator('#policy-admission-from').fill('2025');
+  await page.locator('#policy-admission-to').fill('2028');
+  await page.locator('#policy-official-minimum').fill('90');
+  await page.locator('#rule-medical-evidence').check();
+  await page.locator('#rule-medical-outcome').selectOption('count_as_attended');
+  await page.locator('#page-settings button[onclick="AttendApp.savePolicyProfile()"]').click();
+
+  await expect(page.locator('#policy-active-summary')).toContainText('Example Autonomous University');
+  await page.locator('#nav-dashboard').click();
+  await expect(page.locator('#greeting-sub')).toContainText('Forecasts use 90%');
+  const saved = await page.evaluate(async () => ({
+    profiles: await window.AttendDB.getSetting('attendancePolicyProfiles', []),
+    activeId: await window.AttendDB.getSetting('activeAttendancePolicyProfileId', null),
+    policy: await window.AttendDB.getSetting('attendancePolicy', null)
+  }));
+  expect(saved.profiles).toHaveLength(1);
+  expect(saved.activeId).toBe(saved.profiles[0].id);
+  expect(saved.policy.officialMinimum).toBe(90);
+  expect(saved.policy.personalTarget).toBe(87);
+  expect(saved.policy.institution.verified).toBe(false);
+  expect(saved.policy.reasonRules.medical.requiresEvidence).toBe(true);
+});
