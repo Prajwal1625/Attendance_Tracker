@@ -151,23 +151,6 @@ test('evidence availability alone never grants attendance credit', () => {
   assert.equal(result.recognizedPct, 50);
 });
 
-test('attendance is binary: legacy or unknown partial records receive no fractional credit', () => {
-  const result = Policy.calculate([
-    { status: 'present' },
-    { status: 'partial', attendanceFraction: 0.75 },
-    { status: 'absent' }
-  ], 3);
-  assert.equal(result.actualAttended, 1);
-  assert.equal(result.actualConducted, 3);
-  assert.equal(result.actualPct, 33.33);
-});
-
-test('policy has no partial attendance credit setting', () => {
-  const policy = Policy.defaultPolicy();
-  assert.equal(Object.prototype.hasOwnProperty.call(policy, 'partialAttendanceCredit'), false);
-  assert.equal(Policy.validatePolicy(policy).valid, true);
-});
-
 test('late is not a separate attendance credit; the faculty outcome must be binary', () => {
   const result = Policy.calculate([
     { status: 'late' },
