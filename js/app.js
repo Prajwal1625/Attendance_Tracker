@@ -287,6 +287,8 @@ window.AttendApp = (function() {
       _state.target
     );
     document.getElementById('overall-pct-text').textContent = AttendUtils.fmtPct(overall.overallPct);
+    const actualText = document.getElementById('overall-actual-text');
+    if (actualText) actualText.textContent = 'Actual: ' + AttendUtils.fmtPct(overall.overallActualPct);
 
     // AI Alert banner
     _renderAlertBanner(_state.analyses);
@@ -371,6 +373,9 @@ window.AttendApp = (function() {
         </div>
         <div class="sc-name">${sub.name}</div>
         <div class="sc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+        <div class="sc-actual">Actual: ${analysis.actualPct !== null ? analysis.actualPct.toFixed(1)+'%' : '--%'}</div>
+        ${analysis.pendingExceptions > 0 ? `<div class="sc-exception-note">${analysis.pendingExceptions} exception request(s) pending</div>` : ''}
+        ${analysis.approvedNeedsInstitutionPolicy ? `<div class="sc-exception-note">Approved exception recorded; institution policy mapping is needed</div>` : ''}
         <div class="sc-bar">
           <div class="sc-bar-fill" style="width:${barWidth}%;background:${color}"></div>
           <div class="sc-bar-target" style="left:${targetLeft}%"></div>
@@ -556,6 +561,7 @@ window.AttendApp = (function() {
     const reason = document.getElementById('absence-reason').value;
     const note = document.getElementById('absence-note').value.trim();
     const proofAvailable = document.getElementById('absence-proof').checked;
+    const exceptionStatus = document.getElementById('absence-status').value;
 
     await AttendDB.upsertAttendance(
       draft.dateStr, draft.subjectId, draft.sessionKey, 'absent', note,
@@ -563,7 +569,8 @@ window.AttendApp = (function() {
         absenceReason: reason,
         absenceNote: note,
         proofStatus: proofAvailable ? 'available' : 'not_provided',
-        exceptionStatus: 'not_submitted',
+        exceptionStatus,
+        exceptionStatusSource: 'self_recorded',
         exceptionRecordedAt: new Date().toISOString()
       }
     );
@@ -649,6 +656,7 @@ window.AttendApp = (function() {
             <span class="sdc-type">${sub.type} · ${sub.credits} Credits · L:T:P ${sub.ltp}</span>
           </div>
           <div class="sdc-pct" style="color:${color}">${pct !== null ? pct.toFixed(1)+'%' : '--%'}</div>
+          <div class="sc-actual">Actual: ${a.actualPct !== null ? a.actualPct.toFixed(1)+'%' : '--%'}</div>
         </div>
         <div class="sdc-progress">
           <div class="sdc-bar">
@@ -852,7 +860,8 @@ window.AttendApp = (function() {
       return '"' + text.replace(/"/g, '""') + '"';
     };
     const rows = [[
-      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status'
+      'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status',
+      'Absence Reason', 'Absence Note', 'Proof Status', 'Exception Status', 'Attendance Fraction'
     ]];
 
     _state.allRecords.forEach(r => {
@@ -868,7 +877,12 @@ window.AttendApp = (function() {
         sub ? sub.name : r.subjectId,
         r.sessionKey,
         sType,
-        r.status
+        r.status,
+        r.absenceReason || '',
+        r.absenceNote || r.note || '',
+        r.proofStatus || '',
+        r.exceptionStatus || '',
+        Number.isFinite(r.attendanceFraction) ? r.attendanceFraction : ''
       ]);
     });
 
