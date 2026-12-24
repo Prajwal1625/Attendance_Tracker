@@ -1089,8 +1089,7 @@ window.AttendApp = (function() {
 
     /* Render all seven weekdays from a known Monday so imported day keys are reliable. */
     dayNums.forEach((dn, i) => {
-      const dummy = new Date(2026, 0, 5 + i); // Monday through Sunday
-      const sessions = AttendTimetable.getSessionsForDate(dummy);
+      const sessions = AttendTimetable.getSessionsForDay(dn);
 
       const typeColors = { T: 'rgba(124,58,237,0.15)', L: 'rgba(6,182,212,0.15)', P: 'rgba(245,158,11,0.15)', OTHER: 'rgba(100,116,139,0.15)' };
       const typeBorderColors = { T: '#7C3AED', L: '#06B6D4', P: '#F59E0B', OTHER: '#64748B' };
