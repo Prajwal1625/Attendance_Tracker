@@ -82,7 +82,7 @@ The onboarding flow captures the student's institution, programme, branch, admis
 Supported timetable inputs:
 - **CSV:** one row per scheduled class. Download the template from onboarding or **Settings → Academic Setup & Timetable**. Required columns are `day`, `subjectId`, `subjectName`, `start`, `end`; `sessionType` and `batch` are also supported. Optional subject details include short name, credits, faculty and subject type.
 - **JSON:** a full AttendAI academic configuration using the versioned schema in `js/academic-config.js`.
-- **Manual entry:** type or paste rows in the CSV template format and validate them before applying.
+- **Manual entry:** use the session builder to add weekday, subject, time, session type and optional batch rows, or paste rows in the CSV template format. All entries are validated before applying.
 
 Every import is parsed and validated before it can change the active timetable. Overlapping sessions are surfaced as warnings. Applying a new configuration does not erase existing attendance records, but records that no longer match a scheduled session in the active configuration are excluded from current calculations. Export a CSV or JSON backup before replacing the timetable.
 
