@@ -78,6 +78,25 @@ test('weekly timetable pattern remains visible when a particular date has an ove
   assert.equal(Timetable.getSessionsForDay(1).length, 1);
 });
 
+test('attendance record semester IDs isolate otherwise overlapping semester dates', () => {
+  Timetable.setAcademicConfig(config());
+  const activeId = Timetable.SEMESTER.id;
+  assert.equal(Timetable.isRecordInActiveSemester({
+    date: '2026-08-01',
+    semesterId: activeId
+  }), true);
+  assert.equal(Timetable.isRecordInActiveSemester({
+    date: '2026-08-01',
+    semesterId: 'semester-from-another-cohort'
+  }), false);
+  assert.equal(Timetable.isRecordInActiveSemester({
+    date: '2026-08-01'
+  }), true);
+  assert.equal(Timetable.isRecordInActiveSemester({
+    date: '2027-01-01'
+  }), false);
+});
+
 test('exports the currently active dynamic timetable as a reusable academic configuration', () => {
   Timetable.setAcademicConfig(config());
   const exported = Timetable.getAcademicConfig({ name: 'Updated Student', batch: 'A' });
