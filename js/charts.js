@@ -148,13 +148,14 @@ window.AttendCharts = (function() {
       const data = weeks.map(wk => {
         const pastEnd = wk.end;
         const pastTotal = AttendTimetable.countSessionsForSubject(sub.id, semStart, pastEnd);
-        const attended = validRecords.filter(r =>
+        const subjectRecords = validRecords.filter(r =>
           r.subjectId === sub.id &&
-          AttendAI.COUNTED_AS_PRESENT.has(r.status) &&
           r.date >= AttendUtils.dateToStr(semStart) &&
-          r.date <= AttendUtils.dateToStr(pastEnd)
-        ).length;
-        return pastTotal > 0 ? AttendUtils.round((attended / pastTotal) * 100, 1) : null;
+          r.date <= AttendUtils.dateToStr(pastEnd) &&
+          AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+        );
+        const summary = AttendPolicy.calculate(subjectRecords, pastTotal, AttendPolicy.defaultPolicy());
+        return summary.actualPct;
       });
       return {
         label: sub.shortName,
@@ -362,20 +363,36 @@ window.AttendCharts = (function() {
           cellClass += ' no-class';
           tooltip = AttendUtils.formatDate(d, 'day-month') + ' — No classes';
         } else {
-          const marked   = records.length;
-          const attended = records.filter(r => AttendAI.COUNTED_AS_PRESENT.has(r.status)).length;
-          if (marked === 0) {
+          const sessionRecords = records.filter(r =>
+            sessions.some(session => session.key === r.sessionKey && session.subjectId === r.subjectId)
+          );
+          const cancelled = sessionRecords.filter(r => r.status === 'cancelled').length;
+          const conducted = Math.max(0, sessions.length - cancelled);
+          const marked = sessionRecords.length;
+          const partialCredit = AttendPolicy.defaultPolicy().partialAttendanceCredit;
+          const attended = sessionRecords.reduce((sum, r) => {
+            if (AttendAI.COUNTED_AS_PRESENT.has(r.status)) return sum + 1;
+            if (r.status === 'partial') {
+              const fraction = Number.isFinite(r.attendanceFraction) ? r.attendanceFraction : partialCredit;
+              return sum + Math.max(0, Math.min(1, fraction));
+            }
+            return sum;
+          }, 0);
+          if (conducted === 0) {
+            cellClass += ' no-class';
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — All scheduled classes cancelled`;
+          } else if (marked === 0) {
             cellClass += ' unmarked';
             tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${sessions.length} classes (not marked)`;
-          } else if (attended === sessions.length) {
+          } else if (attended >= conducted) {
             cellClass += ' all-present';
-            tooltip = `${AttendUtils.formatDate(d,'day-month')} — All ${sessions.length} present ✓`;
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — All ${conducted} conducted classes attended ✓`;
           } else if (attended === 0) {
             cellClass += ' all-absent';
-            tooltip = `${AttendUtils.formatDate(d,'day-month')} — All absent ✗`;
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — No conducted classes attended ✗`;
           } else {
             cellClass += ' partial';
-            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended}/${sessions.length} present`;
+            tooltip = `${AttendUtils.formatDate(d,'day-month')} — ${attended.toFixed(1)}/${conducted} attendance credit`;
           }
           cellClass += ' has-classes';
         }
