@@ -153,12 +153,14 @@ test('Student cohort matches and activates a saved institution policy profile', 
   await page.locator('#policy-scheme').fill('2025');
   await page.locator('#policy-admission-from').fill('2025');
   await page.locator('#policy-admission-to').fill('2028');
-  await page.locator('#policy-official-minimum').fill('85');
+  await page.locator('#policy-official-minimum').fill('90');
   await page.locator('#rule-medical-evidence').check();
   await page.locator('#rule-medical-outcome').selectOption('count_as_attended');
   await page.locator('#page-settings button[onclick="AttendApp.savePolicyProfile()"]').click();
 
   await expect(page.locator('#policy-active-summary')).toContainText('Example Autonomous University');
+  await page.locator('#nav-dashboard').click();
+  await expect(page.locator('#greeting-sub')).toContainText('Forecasts use 90%');
   const saved = await page.evaluate(async () => ({
     profiles: await window.AttendDB.getSetting('attendancePolicyProfiles', []),
     activeId: await window.AttendDB.getSetting('activeAttendancePolicyProfileId', null),
@@ -166,7 +168,8 @@ test('Student cohort matches and activates a saved institution policy profile', 
   }));
   expect(saved.profiles).toHaveLength(1);
   expect(saved.activeId).toBe(saved.profiles[0].id);
-  expect(saved.policy.officialMinimum).toBe(85);
+  expect(saved.policy.officialMinimum).toBe(90);
+  expect(saved.policy.personalTarget).toBe(87);
   expect(saved.policy.institution.verified).toBe(false);
   expect(saved.policy.reasonRules.medical.requiresEvidence).toBe(true);
 });
