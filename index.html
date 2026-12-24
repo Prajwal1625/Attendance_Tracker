@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AttendAI — Smart Attendance Tracker · Sem VII</title>
+  <title>AttendAI — Smart Attendance Tracker</title>
   <meta name="description" content="A configurable college attendance tracker for different institutions, semesters, subjects and weekly timetables.">
 
   <!-- Google Fonts -->
@@ -238,7 +238,7 @@
         <div class="student-avatar" id="student-avatar">S</div>
         <div class="student-details">
           <div class="student-name"  id="student-name-display">Student</div>
-          <div class="student-meta"  id="student-meta">Batch B1 · VII Sem</div>
+          <div class="student-meta"  id="student-meta">Student profile</div>
         </div>
       </div>
     </div>
@@ -278,7 +278,7 @@
         <div class="dashboard-hero">
           <div class="hero-text">
             <h2 id="greeting-text">Good morning! 👋</h2>
-            <p  id="greeting-sub">Maintain 87% in all subjects</p>
+            <p  id="greeting-sub">Your personal attendance planning overview</p>
           </div>
           <div class="hero-ring-wrap">
             <div class="hero-ring">
@@ -366,7 +366,7 @@
           <div class="chart-card">
             <div class="chart-card-header">
               <h3>📊 Subject Comparison</h3>
-              <span class="chart-meta">Current semester · 87% target line shown</span>
+              <span class="chart-meta" id="comparison-meta">Current semester · planning threshold shown</span>
             </div>
             <div class="chart-wrap" style="height:260px">
               <canvas id="comparison-chart"></canvas>
@@ -375,7 +375,7 @@
           <div class="chart-card">
             <div class="chart-card-header">
               <h3>🗓 Attendance Calendar</h3>
-              <span class="chart-meta">Semester Jul–Dec 2026</span>
+              <span class="chart-meta" id="calendar-period-meta">Current semester</span>
             </div>
             <div id="calendar-heatmap" class="calendar-heatmap"></div>
           </div>
