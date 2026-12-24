@@ -260,7 +260,7 @@ window.AttendTimetableImport = (function () {
       const values = headers.map(header => _csvEscape(row[header]));
       lines.push(values.join(','));
     });
-    return lines.join('\\r\\n') + '\\r\\n';
+    return lines.join('\r\n') + '\r\n';
   }
 
   function templateCSV() {
