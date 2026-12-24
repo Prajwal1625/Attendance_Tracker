@@ -171,6 +171,23 @@ window.AttendApp = (function() {
     return { name, usn, batch, institutionName, programme, branch, admissionYear, scheme };
   }
 
+  function _makeSemesterId(number, academicYear, profile) {
+    const student = profile || _state.profile || {};
+    const scopeParts = [
+      student.institutionName || student.institution,
+      student.programme || student.program,
+      student.branch,
+      student.admissionYear,
+      student.scheme
+    ].filter(value => value !== undefined && value !== null && String(value).trim() !== '');
+    const scope = scopeParts.join('-').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 72) || 'student';
+    const year = String(academicYear || '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    return 'semester-' + number + '-' + year + '-' + scope;
+  }
+
   function _getOnboardingSemester() {
     const number = Number(document.getElementById('onboard-semester-number').value);
     const name = document.getElementById('onboard-semester-name').value.trim();
@@ -185,7 +202,7 @@ window.AttendApp = (function() {
       throw new Error('Personal planning target must be between 50 and 100%.');
     }
     return {
-      id: 'semester-' + number + '-' + academicYear,
+      id: _makeSemesterId(number, academicYear, _getOnboardingProfile()),
       number,
       name,
       academicYear,
@@ -310,6 +327,7 @@ window.AttendApp = (function() {
 
   function _mergeStudentIntoAcademicConfig(config, profile) {
     const copy = JSON.parse(JSON.stringify(config));
+    copy.semester.id = _makeSemesterId(copy.semester.number, copy.semester.academicYear, profile);
     copy.profile = {
       ...copy.profile,
       id: profile.usn || copy.profile.id || 'student-profile',
@@ -1370,6 +1388,7 @@ window.AttendApp = (function() {
       updatedConfig.profile.admissionYear = admissionYear;
       updatedConfig.profile.scheme = scheme;
       updatedConfig.profile.batch = batch || '';
+      updatedConfig.semester.id = _makeSemesterId(updatedConfig.semester.number, updatedConfig.semester.academicYear, profile);
       _state.academicConfig = AttendAcademics.normalizeAcademicConfig(updatedConfig);
       await AttendDB.setSetting('academicConfig', _state.academicConfig);
       AttendTimetable.setAcademicConfig(_state.academicConfig);
@@ -1413,7 +1432,7 @@ window.AttendApp = (function() {
       const updated = JSON.parse(JSON.stringify(current));
       updated.semester.number = number;
       updated.semester.name = name;
-      updated.semester.id = 'semester-' + number + '-' + academicYear;
+      updated.semester.id = _makeSemesterId(number, academicYear, _state.profile || {});
       updated.semester.academicYear = academicYear;
       updated.semester.start = start;
       updated.semester.end = end;
