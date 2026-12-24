@@ -37,7 +37,6 @@ window.AttendPolicy = (function () {
       },
       officialMinimum: null,
       personalTarget: 87,
-      partialAttendanceCredit: 0.5,
       reasonRules: {
         medical: { eligibleForReview: true, requiresEvidence: false, onApproval: 'institution_decides' },
         official_activity: { eligibleForReview: true, requiresEvidence: false, onApproval: 'institution_decides' },
@@ -63,10 +62,6 @@ window.AttendPolicy = (function () {
     }
     if (!Number.isFinite(policy.personalTarget) || policy.personalTarget < 0 || policy.personalTarget > 100) {
       errors.push('Personal planning target must be between 0 and 100.');
-    }
-    if (!Number.isFinite(policy.partialAttendanceCredit) ||
-        policy.partialAttendanceCredit < 0 || policy.partialAttendanceCredit > 1) {
-      errors.push('Partial attendance credit must be between 0 and 1.');
     }
     if (!policy.reasonRules || typeof policy.reasonRules !== 'object' || Array.isArray(policy.reasonRules)) {
       errors.push('Reason rules are required.');
@@ -142,7 +137,6 @@ window.AttendPolicy = (function () {
     let rawAbsent = 0;
     let rawMedical = 0;
     let rawOfficial = 0;
-    let partialSessions = 0;
     let approvedExceptions = 0;
     let pendingExceptions = 0;
 
@@ -159,7 +153,7 @@ window.AttendPolicy = (function () {
         actualAttended += 1;
         return;
       }
-      // Preserve the legacy app's historical Medical/Duty treatment.
+      // Preserve historical Medical/Duty records as full attendance for compatibility.
       if (record.status === 'medical') {
         actualAttended += 1;
         rawMedical += 1;
@@ -168,14 +162,6 @@ window.AttendPolicy = (function () {
       if (record.status === 'duty') {
         actualAttended += 1;
         rawOfficial += 1;
-        return;
-      }
-      if (record.status === 'partial') {
-        const fraction = Number.isFinite(record.attendanceFraction)
-          ? Math.max(0, Math.min(1, record.attendanceFraction))
-          : policy.partialAttendanceCredit;
-        actualAttended += fraction;
-        partialSessions += 1;
         return;
       }
       if (record.status !== 'absent') return;
@@ -240,7 +226,6 @@ window.AttendPolicy = (function () {
       rawAbsent,
       rawMedical,
       rawOfficial,
-      partialSessions
     };
   }
 
