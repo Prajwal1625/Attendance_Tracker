@@ -218,6 +218,7 @@ test('CSV timetable import is previewed before explicit application and preserve
   await firstSession.locator('.mark-btn.present').click();
   const priorRecord = await page.evaluate(async () => (await window.AttendDB.getAllAttendance())[0]);
   expect(priorRecord).toBeTruthy();
+  expect(priorRecord.semesterId).toBeTruthy();
   await page.locator('#nav-settings').click();
 
   const csv = [
@@ -251,6 +252,7 @@ test('CSV timetable import is previewed before explicit application and preserve
   expect(saved.rows).toHaveLength(1);
   expect(saved.rows[0].id).toBe(priorRecord.id);
   expect(saved.rows[0].status).toBe('present');
+  expect(saved.rows[0].semesterId).toBe(priorRecord.semesterId);
 });
 
 test('Invalid timetable CSV is rejected without changing the active timetable', async ({ page }) => {
