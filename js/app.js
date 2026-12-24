@@ -44,8 +44,10 @@ window.AttendApp = (function() {
       const activePolicyProfile = _state.policyProfiles.find(profile => profile.id === _state.activePolicyProfileId);
       if (activePolicyProfile && AttendPolicyProfiles.matchesStudent(activePolicyProfile, _state.profile || {})) {
         _state.policy = AttendPolicyProfiles.toAttendancePolicy(activePolicyProfile, _state.target);
+      } else if (_state.activePolicyProfileId) {
+        // Never keep applying a previously selected policy after the student cohort changes.
+        await _deactivatePolicyProfile();
       } else {
-        _state.activePolicyProfileId = null;
         _state.policy = AttendPolicy.normalizePolicy(savedPolicy);
       }
       _state.theme    = await AttendDB.getSetting('theme', 'dark');
@@ -867,6 +869,18 @@ window.AttendApp = (function() {
     }
   }
 
+  async function _deactivatePolicyProfile() {
+    _state.activePolicyProfileId = null;
+    _state.policy = AttendPolicy.defaultPolicy();
+    await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    _renderPolicyProfiles();
+  }
+
   async function _activatePolicyProfile(profile) {
     const validation = AttendPolicyProfiles.validateProfile(profile);
     if (!validation.valid) {
@@ -1012,20 +1026,14 @@ window.AttendApp = (function() {
     } else if (matches.length > 1) {
       const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
       if (!active || !AttendPolicyProfiles.matchesStudent(active, profile)) {
-        _state.activePolicyProfileId = null;
-        _state.policy = AttendPolicy.defaultPolicy();
-        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
-        await AttendDB.setSetting('attendancePolicy', _state.policy);
+        await _deactivatePolicyProfile();
       }
       _renderPolicyProfiles();
       toast('Profile saved. More than one policy matches; select the correct version in Settings.', 'warning');
     } else {
       const active = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
       if (active && !AttendPolicyProfiles.matchesStudent(active, profile)) {
-        _state.activePolicyProfileId = null;
-        _state.policy = AttendPolicy.defaultPolicy();
-        await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
-        await AttendDB.setSetting('attendancePolicy', _state.policy);
+        await _deactivatePolicyProfile();
       }
       _renderPolicyProfiles();
       toast('Profile saved. No saved policy matches this cohort; actual attendance tracking remains active.', 'info');
