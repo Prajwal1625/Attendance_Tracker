@@ -244,6 +244,25 @@ window.AttendTimetableImport = (function () {
     return lines.join('\r\n') + '\r\n';
   }
 
+  function rowsToCSV(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new Error('Add at least one timetable session row.');
+    }
+    const headers = [
+      'day', 'subjectId', 'subjectName', 'shortName', 'credits', 'faculty',
+      'subjectType', 'start', 'end', 'sessionType', 'batch'
+    ];
+    const lines = [headers.join(',')];
+    rows.forEach((row, index) => {
+      if (!row || typeof row !== 'object') {
+        throw new Error('Manual timetable row ' + (index + 1) + ' is invalid.');
+      }
+      const values = headers.map(header => _csvEscape(row[header]));
+      lines.push(values.join(','));
+    });
+    return lines.join('\\r\\n') + '\\r\\n';
+  }
+
   function templateCSV() {
     return [
       'day,subjectId,subjectName,shortName,credits,faculty,subjectType,start,end,sessionType,batch',
@@ -271,6 +290,7 @@ window.AttendTimetableImport = (function () {
     parseCSVRows,
     parseCSVTimetable,
     exportCSV,
+    rowsToCSV,
     templateCSV,
     summarize
   };
