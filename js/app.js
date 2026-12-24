@@ -178,6 +178,10 @@ window.AttendApp = (function() {
     const targetAttendance = Number(document.getElementById('onboard-target').value || 87);
     if (!Number.isInteger(number) || number < 1 || number > 8) throw new Error('Semester number must be from 1 to 8.');
     if (!name || !academicYear || !start || !end) throw new Error('Complete the semester name, academic year, and date range.');
+    if (end <= start) throw new Error('Semester end date must be after the start date.');
+    if (!Number.isFinite(targetAttendance) || targetAttendance < 50 || targetAttendance > 100) {
+      throw new Error('Personal planning target must be between 50 and 100%.');
+    }
     return {
       id: 'semester-' + number + '-' + academicYear,
       number,
@@ -1297,7 +1301,7 @@ window.AttendApp = (function() {
       const start = document.getElementById('s-semester-start').value;
       const end = document.getElementById('s-semester-end').value;
       if (!Number.isInteger(number) || number < 1 || number > 8) throw new Error('Semester number must be from 1 to 8.');
-      if (!name || !academicYear || !start || !end || end < start) throw new Error('Enter a valid semester name, academic year, and date range.');
+      if (!name || !academicYear || !start || !end || end <= start) throw new Error('Enter a valid semester name, academic year, and date range.');
       const updated = JSON.parse(JSON.stringify(current));
       updated.semester.number = number;
       updated.semester.name = name;
