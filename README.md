@@ -70,3 +70,19 @@ The `js/ai.js` module uses deterministic, rule-based calculations over attendanc
 ## Development status
 
 This is an independently developed academic/personal project. The repository documents the current implementation; individual features should be tested in the target browser before being treated as production-ready.
+
+## Academic configuration foundation
+
+The `js/academic-config.js` module defines a reusable, versioned academic configuration format for student profiles, programmes, semesters, subjects, weekly sessions, and holidays. It validates date/time formats, subject references, duplicate subject IDs, batch-aware timetable overlaps, and attendance target ranges.
+
+This is the data-model foundation for generalized student onboarding and timetable setup. The current screens still use the original Semester VII configuration; the generalized setup flow and timetable import UI are follow-on work. Timetable data should be reviewed and confirmed by the student before it is used for attendance calculations.
+
+## Developer tests
+
+The academic configuration validator uses Node.js's built-in test runner and requires no package installation:
+
+```bash
+node --test tests/academic-config.test.cjs
+```
+
+GitHub Actions runs this test file on pushes and pull requests.
