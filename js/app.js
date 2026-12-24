@@ -968,16 +968,6 @@ window.AttendApp = (function() {
 
     /* Render all seven weekdays from a known Monday so imported day keys are reliable. */
     dayNums.forEach((dn, i) => {
-      const dummy = new Date(2026, 0, 5 + ((dn + 6) % 7));
-      <div class="tt-subj-chips">
-        ${AttendTimetable.SUBJECTS.map(s =>
-          `<span class="chip" style="background:${s.color}22;color:${s.color};border:1px solid ${s.color}44">${s.code}: ${s.shortName}</span>`
-        ).join('')}
-      </div>
-    </div>
-    <div class="tt-days-grid">`;
-
-    dayNums.forEach((dn, i) => {
       const dummy = new Date(2026, 0, 5 + i); // Monday through Sunday
       const sessions = AttendTimetable.getSessionsForDate(dummy);
 
