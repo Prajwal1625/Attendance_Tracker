@@ -15,4 +15,4 @@ jobs:
         with:
           node-version: 20
       - name: Run academic configuration tests
-        run: node --test tests/academic-config.test.cjs
+        run: node --test tests/*.test.cjs
