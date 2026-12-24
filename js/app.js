@@ -347,6 +347,17 @@ window.AttendApp = (function() {
       await AttendDB.setSetting('theme', 'dark');
       _state.profile = profile;
       _state.target = semester.targetAttendance;
+
+      const matchingPolicies = AttendPolicyProfiles.findMatches(_state.policyProfiles, profile);
+      if (matchingPolicies.length === 1) {
+        await _activatePolicyProfile(matchingPolicies[0]);
+      } else {
+        const activePolicy = _state.policyProfiles.find(item => item.id === _state.activePolicyProfileId);
+        if (activePolicy && !AttendPolicyProfiles.matchesStudent(activePolicy, profile)) {
+          await _deactivatePolicyProfile();
+        }
+      }
+
       if (_state.policy) {
         _state.policy.personalTarget = _state.target;
         await AttendDB.setSetting('attendancePolicy', _state.policy);
@@ -497,6 +508,12 @@ window.AttendApp = (function() {
     const pctEl = document.getElementById('sem-pct');
     if (fill)  fill.style.width = pct.toFixed(1) + '%';
     if (pctEl) pctEl.textContent = pct.toFixed(0) + '%';
+    const dates = document.getElementById('sem-dates');
+    if (dates) {
+      const startLabel = start.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      const endLabel = end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+      dates.textContent = startLabel + ' → ' + endLabel;
+    }
   }
 
   /* ── DASHBOARD ──────────────────────────────────────────────── */
