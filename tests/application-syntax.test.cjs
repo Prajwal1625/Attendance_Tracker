@@ -8,6 +8,7 @@ const path = require('node:path');
 const files = [
   'js/academic-config.js',
   'js/attendance-policy.js',
+  'js/policy-profiles.js',
   'js/utils.js',
   'js/db.js',
   'js/timetable.js',
