@@ -124,6 +124,7 @@ window.AttendPolicyProfiles = (function () {
     if (clean(profile.programme)) parts.push(clean(profile.programme));
     if (clean(profile.branch)) parts.push(clean(profile.branch));
     if (clean(profile.scheme)) parts.push('Scheme ' + clean(profile.scheme));
+    if (parts.length === 0) parts.push('All programmes, branches and schemes');
     const from = nullableYear(profile.admissionYearStart);
     const to = nullableYear(profile.admissionYearEnd);
     if (from !== null && to !== null) parts.push('Admission ' + from + (from === to ? '' : '–' + to));
