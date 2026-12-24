@@ -153,6 +153,30 @@
           <label class="form-label" for="onboard-timetable-csv">Or paste timetable CSV rows</label>
           <textarea id="onboard-timetable-csv" class="form-input import-csv-textarea" rows="4" placeholder="day,subjectId,subjectName,shortName,credits,faculty,subjectType,start,end,sessionType,batch&#10;Monday,CS101,Programming Fundamentals,Programming,4,,CORE,09:00,09:55,T,"></textarea>
         </div>
+        <div class="manual-builder-card">
+          <h4>Or build your weekly timetable manually</h4>
+          <p class="toggle-desc">Add one row for each scheduled class. You can repeat a subject for different days or sessions.</p>
+          <div class="manual-session-grid">
+            <div class="form-group"><label class="form-label" for="onboard-manual-day">Day</label>
+              <select id="onboard-manual-day" class="form-input"><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option><option value="Sunday">Sunday</option></select>
+            </div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-subject-id">Subject Code *</label><input id="onboard-manual-subject-id" class="form-input" placeholder="CS101"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-subject-name">Subject Name *</label><input id="onboard-manual-subject-name" class="form-input" placeholder="Programming Fundamentals"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-short-name">Short Name</label><input id="onboard-manual-short-name" class="form-input" placeholder="Programming"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-credits">Credits</label><input type="number" id="onboard-manual-credits" class="form-input" min="0" max="30" step="0.5" placeholder="4"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-faculty">Faculty (optional)</label><input id="onboard-manual-faculty" class="form-input" placeholder="Faculty name"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-subject-type">Subject Category</label><select id="onboard-manual-subject-type" class="form-input"><option value="CORE">Core</option><option value="ELECTIVE">Elective</option><option value="LAB">Lab</option><option value="PROJECT">Project</option><option value="OTHER">Other</option></select></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-start">Start Time *</label><input type="time" id="onboard-manual-start" class="form-input"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-end">End Time *</label><input type="time" id="onboard-manual-end" class="form-input"></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-session-type">Session Type</label><select id="onboard-manual-session-type" class="form-input"><option value="T">Theory</option><option value="L">Lab / Practical</option><option value="P">Project</option><option value="OTHER">Other</option></select></div>
+            <div class="form-group"><label class="form-label" for="onboard-manual-batch">Batch / Section (optional)</label><input id="onboard-manual-batch" class="form-input" placeholder="B1, CSE-A"></div>
+          </div>
+          <div class="import-actions">
+            <button type="button" class="btn-primary" onclick="AttendApp.addManualTimetableRow('onboarding')">Add Session</button>
+            <button type="button" class="btn-ghost" onclick="AttendApp.clearManualTimetableRows('onboarding')">Clear Manual Rows</button>
+          </div>
+          <div id="onboard-manual-rows" class="manual-row-list" aria-live="polite">No manually added sessions yet.</div>
+        </div>
         <div class="import-actions">
           <button type="button" class="btn-ghost" onclick="AttendApp.downloadTimetableTemplate()">Download CSV Template</button>
           <button type="button" class="btn-primary" onclick="AttendApp.previewOnboardingTimetable()">Validate &amp; Preview</button>
@@ -463,6 +487,29 @@
             <div class="form-group">
               <label class="form-label" for="academic-manual-csv">Or paste timetable CSV rows</label>
               <textarea id="academic-manual-csv" class="form-input import-csv-textarea" rows="4" placeholder="Paste rows using the AttendAI CSV template"></textarea>
+            </div>
+            <div class="manual-builder-card">
+              <h4>Or build the timetable manually</h4>
+              <div class="manual-session-grid">
+                <div class="form-group"><label class="form-label" for="settings-manual-day">Day</label>
+                  <select id="settings-manual-day" class="form-input"><option value="Monday">Monday</option><option value="Tuesday">Tuesday</option><option value="Wednesday">Wednesday</option><option value="Thursday">Thursday</option><option value="Friday">Friday</option><option value="Saturday">Saturday</option><option value="Sunday">Sunday</option></select>
+                </div>
+                <div class="form-group"><label class="form-label" for="settings-manual-subject-id">Subject Code *</label><input id="settings-manual-subject-id" class="form-input" placeholder="CS101"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-subject-name">Subject Name *</label><input id="settings-manual-subject-name" class="form-input" placeholder="Programming Fundamentals"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-short-name">Short Name</label><input id="settings-manual-short-name" class="form-input" placeholder="Programming"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-credits">Credits</label><input type="number" id="settings-manual-credits" class="form-input" min="0" max="30" step="0.5" placeholder="4"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-faculty">Faculty (optional)</label><input id="settings-manual-faculty" class="form-input" placeholder="Faculty name"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-subject-type">Subject Category</label><select id="settings-manual-subject-type" class="form-input"><option value="CORE">Core</option><option value="ELECTIVE">Elective</option><option value="LAB">Lab</option><option value="PROJECT">Project</option><option value="OTHER">Other</option></select></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-start">Start Time *</label><input type="time" id="settings-manual-start" class="form-input"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-end">End Time *</label><input type="time" id="settings-manual-end" class="form-input"></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-session-type">Session Type</label><select id="settings-manual-session-type" class="form-input"><option value="T">Theory</option><option value="L">Lab / Practical</option><option value="P">Project</option><option value="OTHER">Other</option></select></div>
+                <div class="form-group"><label class="form-label" for="settings-manual-batch">Batch / Section (optional)</label><input id="settings-manual-batch" class="form-input" placeholder="B1, CSE-A"></div>
+              </div>
+              <div class="import-actions">
+                <button type="button" class="btn-primary" onclick="AttendApp.addManualTimetableRow('settings')">Add Session</button>
+                <button type="button" class="btn-ghost" onclick="AttendApp.clearManualTimetableRows('settings')">Clear Manual Rows</button>
+              </div>
+              <div id="settings-manual-rows" class="manual-row-list" aria-live="polite">No manually added sessions yet.</div>
             </div>
             <div class="import-actions">
               <button class="btn-ghost" type="button" onclick="AttendApp.downloadTimetableTemplate()">Download CSV Template</button>
