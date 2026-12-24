@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AttendAI — Smart Attendance Tracker · Sem VII</title>
-  <meta name="description" content="AI-powered college attendance tracker to maintain 87% attendance in all subjects for Semester VII.">
+  <meta name="description" content="A configurable college attendance tracker for different institutions, semesters, subjects and weekly timetables.">
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,7 +39,7 @@
       </svg>
     </div>
     <h1 class="loading-title">AttendAI</h1>
-    <p class="loading-subtitle">Smart Attendance Tracker · Semester VII</p>
+    <p class="loading-subtitle">Smart Attendance Tracker · Any Institution / Semester</p>
     <div class="loading-bar-wrap">
       <div class="loading-bar-fill" id="loading-fill"></div>
     </div>
@@ -68,59 +68,100 @@
       <p>Your AI-powered academic companion</p>
     </div>
 
-    <!-- Step 1: Profile -->
+    <!-- Step 1: Student and cohort profile -->
     <div class="onboard-step" id="step-1">
-      <h3>👤 Tell us about yourself</h3>
-      <div class="form-group">
-        <label class="form-label">Full Name *</label>
-        <input type="text" id="student-name" class="form-input" placeholder="Enter your full name">
-      </div>
-      <div class="form-group">
-        <label class="form-label">USN / Roll Number</label>
-        <input type="text" id="student-usn" class="form-input" placeholder="e.g., 1XX22AD001">
-      </div>
-      <div class="form-group">
-        <label class="form-label">Select Your Lab Batch</label>
-        <div class="batch-selector">
-          <label class="batch-option">
-            <input type="radio" name="batch" value="B1" checked>
-            <div class="batch-card">
-              <div class="batch-title">Batch B1</div>
-              <div class="batch-info">DL&amp;RL Lab: Wed · SML Lab: Fri</div>
-            </div>
-          </label>
-          <label class="batch-option">
-            <input type="radio" name="batch" value="B2">
-            <div class="batch-card">
-              <div class="batch-title">Batch B2</div>
-              <div class="batch-info">SML Lab: Wed · DL&amp;RL Lab: Fri</div>
-            </div>
-          </label>
+      <h3>👤 Student &amp; Institution Profile</h3>
+      <div class="onboard-form-grid">
+        <div class="form-group">
+          <label class="form-label" for="student-name">Full Name *</label>
+          <input type="text" id="student-name" class="form-input" placeholder="Enter your full name" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-usn">USN / Roll Number</label>
+          <input type="text" id="student-usn" class="form-input" placeholder="College roll number">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-institution">Institution / College *</label>
+          <input type="text" id="student-institution" class="form-input" placeholder="Your college or university" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-programme">Programme *</label>
+          <input type="text" id="student-programme" class="form-input" placeholder="e.g. B.E., B.Tech, B.Sc" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-branch">Branch / Department *</label>
+          <input type="text" id="student-branch" class="form-input" placeholder="e.g. AI &amp; Data Science" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-admission-year">Admission Year</label>
+          <input type="number" id="student-admission-year" class="form-input" min="2000" max="2100" placeholder="e.g. 2023">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-scheme">Scheme / Curriculum</label>
+          <input type="text" id="student-scheme" class="form-input" placeholder="e.g. 2022 scheme or autonomous curriculum">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="student-batch">Lab Batch / Section (optional)</label>
+          <input type="text" id="student-batch" class="form-input" placeholder="e.g. B1, B2, A, CSE-A">
         </div>
       </div>
-      <button class="btn-primary btn-block" id="onboard-next-btn" onclick="AttendApp.nextOnboardStep()">
-        Continue →
-      </button>
+      <button class="btn-primary btn-block" id="onboard-next-btn" onclick="AttendApp.nextOnboardStep()">Continue to Semester Setup →</button>
     </div>
 
-    <!-- Step 2: Confirmation -->
+    <!-- Step 2: Semester and timetable setup -->
     <div class="onboard-step hidden" id="step-2">
-      <h3>📋 Semester Configuration</h3>
-      <div class="config-list">
-        <div class="config-row"><span class="config-key">Semester</span><span class="config-val">VII — Scheme 2022</span></div>
-        <div class="config-row"><span class="config-key">Academic Year</span><span class="config-val">2026–27</span></div>
-        <div class="config-row"><span class="config-key">Section &amp; Room</span><span class="config-val">A · Room A306</span></div>
-        <div class="config-row"><span class="config-key">Start Date</span><span class="config-val">July 20, 2026</span></div>
-        <div class="config-row"><span class="config-key">End Date</span><span class="config-val">December 20, 2026</span></div>
-        <div class="config-row"><span class="config-key">Target Attendance</span><span class="config-val highlight">87% per subject</span></div>
+      <h3>📚 Semester &amp; Timetable Setup</h3>
+      <p class="onboard-help">Set your semester dates, then use a timetable file or enter rows manually using the CSV template.</p>
+      <div class="onboard-form-grid">
+        <div class="form-group">
+          <label class="form-label" for="onboard-semester-number">Semester Number *</label>
+          <input type="number" id="onboard-semester-number" class="form-input" min="1" max="8" value="7">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-semester-name">Semester Name *</label>
+          <input type="text" id="onboard-semester-name" class="form-input" value="Semester VII">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-academic-year">Academic Year *</label>
+          <input type="text" id="onboard-academic-year" class="form-input" placeholder="e.g. 2026-27" value="2026-27">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-target">Personal Planning Target (%)</label>
+          <input type="number" id="onboard-target" class="form-input" min="0" max="100" value="87">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-semester-start">Semester Start Date *</label>
+          <input type="date" id="onboard-semester-start" class="form-input">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-semester-end">Semester End Date *</label>
+          <input type="date" id="onboard-semester-end" class="form-input">
+        </div>
       </div>
-      <div class="subjects-preview">
-        <p class="preview-title">6 Subjects Auto-loaded</p>
-        <div id="subject-chips" class="chips-wrap"></div>
+
+      <div class="import-method-card">
+        <label class="import-demo-option">
+          <input type="checkbox" id="onboard-use-demo" checked>
+          <span><strong>Use the bundled Semester VII demo timetable</strong><small>This is sample data, not your college's official timetable. Import your own timetable below to replace it.</small></span>
+        </label>
+        <div class="form-group">
+          <label class="form-label" for="onboard-timetable-file">Import CSV or JSON timetable</label>
+          <input type="file" id="onboard-timetable-file" class="form-input" accept=".csv,.json,text/csv,application/json">
+          <p class="toggle-desc">CSV rows describe one class each. JSON uses AttendAI's full academic configuration format.</p>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="onboard-timetable-csv">Or paste timetable CSV rows</label>
+          <textarea id="onboard-timetable-csv" class="form-input import-csv-textarea" rows="4" placeholder="day,subjectId,subjectName,shortName,credits,faculty,subjectType,start,end,sessionType,batch&#10;Monday,CS101,Programming Fundamentals,Programming,4,,CORE,09:00,09:55,T,"></textarea>
+        </div>
+        <div class="import-actions">
+          <button type="button" class="btn-ghost" onclick="AttendApp.downloadTimetableTemplate()">Download CSV Template</button>
+          <button type="button" class="btn-primary" onclick="AttendApp.previewOnboardingTimetable()">Validate &amp; Preview</button>
+        </div>
+        <p class="import-limit-note">Scanned timetable photos and Excel workbooks are not parsed in this version. Convert Excel to CSV, or enter the timetable rows manually. Always check the preview against your college timetable.</p>
+        <div id="onboard-import-preview" class="import-preview hidden" aria-live="polite"></div>
       </div>
-      <button class="btn-primary btn-block" onclick="AttendApp.completeOnboarding()">
-        🚀 Launch AttendAI
-      </button>
+
+      <button class="btn-primary btn-block" onclick="AttendApp.completeOnboarding()">🚀 Confirm Setup &amp; Launch AttendAI</button>
       <button class="btn-ghost btn-block mt-sm" onclick="AttendApp.prevOnboardStep()">← Back</button>
     </div>
   </div>
@@ -382,12 +423,58 @@
             </div>
             <div class="form-group">
               <label class="form-label">Lab Batch</label>
-              <select id="s-batch" class="form-input">
-                <option value="B1">Batch B1 — DL&amp;RL Lab: Wed | SML Lab: Fri</option>
-                <option value="B2">Batch B2 — SML Lab: Wed | DL&amp;RL Lab: Fri</option>
-              </select>
+              <input type="text" id="s-batch" class="form-input" placeholder="e.g. B1, B2, A, CSE-A">
             </div>
             <button class="btn-primary" onclick="AttendApp.saveProfile()">Save Profile</button>
+          </div>
+
+          <div class="settings-card" id="academic-setup-card">
+            <h3 class="settings-title">📚 Academic Setup &amp; Timetable</h3>
+            <p class="danger-desc">Manage the active semester and replace its weekly timetable using a validated CSV or JSON configuration. Import is preview-only until you explicitly apply it.</p>
+            <div id="active-academic-summary" class="active-academic-summary"></div>
+            <div class="onboard-form-grid">
+              <div class="form-group">
+                <label class="form-label" for="s-semester-number">Semester Number</label>
+                <input type="number" id="s-semester-number" class="form-input" min="1" max="8">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="s-semester-name">Semester Name</label>
+                <input type="text" id="s-semester-name" class="form-input">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="s-academic-year">Academic Year</label>
+                <input type="text" id="s-academic-year" class="form-input" placeholder="e.g. 2026-27">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="s-semester-start">Start Date</label>
+                <input type="date" id="s-semester-start" class="form-input">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="s-semester-end">End Date</label>
+                <input type="date" id="s-semester-end" class="form-input">
+              </div>
+            </div>
+            <button class="btn-primary" type="button" onclick="AttendApp.saveAcademicSemester()">Save Semester Details</button>
+            <div class="divider-line"></div>
+            <div class="form-group">
+              <label class="form-label" for="academic-import-file">Import timetable (.csv or .json, max 2 MB)</label>
+              <input type="file" id="academic-import-file" class="form-input" accept=".csv,.json,text/csv,application/json">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="academic-manual-csv">Or paste timetable CSV rows</label>
+              <textarea id="academic-manual-csv" class="form-input import-csv-textarea" rows="4" placeholder="Paste rows using the AttendAI CSV template"></textarea>
+            </div>
+            <div class="import-actions">
+              <button class="btn-ghost" type="button" onclick="AttendApp.downloadTimetableTemplate()">Download CSV Template</button>
+              <button class="btn-primary" type="button" onclick="AttendApp.previewAcademicImport()">Validate &amp; Preview</button>
+            </div>
+            <div id="academic-import-preview" class="import-preview hidden" aria-live="polite"></div>
+            <button class="btn-primary" type="button" onclick="AttendApp.applyAcademicImport()">Apply Imported Timetable</button>
+            <div class="import-actions">
+              <button class="btn-ghost" type="button" onclick="AttendApp.exportTimetableCSV()">Export Timetable CSV</button>
+              <button class="btn-ghost" type="button" onclick="AttendApp.exportAcademicJSON()">Export Full Academic Config (JSON)</button>
+            </div>
+            <p class="import-limit-note">Applying a new timetable does not erase attendance records, but records that no longer match its sessions are excluded from current calculations. Export a backup before replacing your timetable. Photos and .xlsx files need conversion to CSV in this release.</p>
           </div>
 
           <div class="settings-card">
@@ -727,6 +814,7 @@
 
 <!-- App scripts (order matters — dependencies first) -->
 <script src="js/academic-config.js"></script>
+<script src="js/timetable-import.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/db.js"></script>
 <script src="js/timetable.js"></script>
