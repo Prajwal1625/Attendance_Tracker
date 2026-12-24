@@ -410,7 +410,6 @@ window.AttendApp = (function() {
 
       const isP = status === 'present' || status === 'medical' || status === 'duty';
       const isA = status === 'absent';
-      const isM = status === 'partial';
       const isD = status === 'cancelled';
 
       return `<div class="today-class">
@@ -428,8 +427,6 @@ window.AttendApp = (function() {
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','present')">✓</button>
           <button class="qm-btn ${isA?'a-active':''}" title="Absent — add a reason"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','absent')">✗</button>
-          <button class="qm-btn ${isM?'m-active':''}" title="Partial attendance"
-            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','partial')">½</button>
           <button class="qm-btn ${isD?'d-active':''}" title="Class was not held"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
@@ -442,10 +439,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    const metadata = status === 'partial'
-      ? { attendanceFraction: _state.policy.partialAttendanceCredit }
-      : {};
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', metadata);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     const today = new Date(); today.setHours(0,0,0,0);
     const todayStr = AttendUtils.dateToStr(today);
@@ -460,7 +454,6 @@ window.AttendApp = (function() {
     _updateNotifPanel();
     const statusLabels = {
       present:'✅ Present',
-      partial:'½ Partial attendance recorded',
       cancelled:'× Class marked as not held'
     };
     toast(statusLabels[status] || 'Attendance updated', 'success');
@@ -534,8 +527,8 @@ window.AttendApp = (function() {
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','present')">P</button>
           <button class="mark-btn absent ${activeClass('absent')}" title="Absent — add a reason"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','absent')">A</button>
-          <button class="mark-btn medical ${activeClass('partial')}" title="Partial attendance — planning estimate"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','partial')">½</button>
+          <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
           <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
@@ -607,10 +600,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    const metadata = status === 'partial'
-      ? { attendanceFraction: _state.policy.partialAttendanceCredit }
-      : {};
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', metadata);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
     _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
@@ -620,7 +610,7 @@ window.AttendApp = (function() {
     if (status === 'cancelled') {
       toast('Class marked as not held and removed from the attendance denominator.', 'info');
     } else {
-      toast(status === 'partial' ? 'Partial attendance recorded as a planning estimate.' : 'Attendance updated.', 'success');
+      toast('Attendance updated.', 'success');
     }
   }
 
@@ -879,7 +869,7 @@ window.AttendApp = (function() {
     };
     const rows = [[
       'Date', 'Subject Code', 'Subject Name', 'Session Key', 'Session Type', 'Status',
-      'Absence Reason', 'Absence Note', 'Proof Status', 'Exception Status', 'Attendance Fraction'
+      'Absence Reason', 'Absence Note', 'Proof Status', 'Exception Status'
     ]];
 
     _state.allRecords.forEach(r => {
@@ -899,8 +889,7 @@ window.AttendApp = (function() {
         r.absenceReason || '',
         r.absenceNote || r.note || '',
         r.proofStatus || '',
-        r.exceptionStatus || '',
-        Number.isFinite(r.attendanceFraction) ? r.attendanceFraction : ''
+        r.exceptionStatus || ''
       ]);
     });
 
