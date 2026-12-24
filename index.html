@@ -244,7 +244,8 @@
               <canvas id="overall-ring-chart" width="140" height="140"></canvas>
               <div class="ring-center-text">
                 <div class="ring-pct"   id="overall-pct-text">--%</div>
-                <div class="ring-label">Overall</div>
+                <div class="ring-label">Recognized</div>
+                <div class="ring-actual" id="overall-actual-text">Actual: --%</div>
               </div>
             </div>
             <div class="hero-quick-stats">
@@ -571,7 +572,17 @@
         </span>
         <input type="checkbox" id="absence-proof">
       </label>
-      <p class="modal-subhead">Proof files are not uploaded in this version. Secure private document storage will be added before medical files can be stored in AttendAI.</p>
+      <div class="form-group">
+        <label class="form-label" for="absence-status">Exception progress (self-recorded)</label>
+        <select id="absence-status" class="form-input">
+          <option value="not_submitted">Not submitted</option>
+          <option value="submitted">Submitted to institution</option>
+          <option value="under_review">Under review</option>
+          <option value="approved">Institution told me it is approved</option>
+          <option value="rejected">Institution told me it is rejected</option>
+        </select>
+      </div>
+      <p class="modal-subhead">These progress details are self-recorded and not verified by AttendAI. Proof files are not uploaded in this version; secure private document storage must be built before medical files can be stored here.</p>
     </div>
     <div class="modal-footer">
       <button class="btn-ghost" type="button" onclick="AttendApp.closeAbsenceModal()">Cancel</button>
