@@ -786,7 +786,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     _state.allRecords = await AttendDB.getAllAttendance();
     const today = new Date(); today.setHours(0,0,0,0);
     const todayStr = AttendUtils.dateToStr(today);
@@ -915,6 +915,7 @@ window.AttendApp = (function() {
     await AttendDB.upsertAttendance(
       draft.dateStr, draft.subjectId, draft.sessionKey, 'absent', note,
       {
+        semesterId: AttendTimetable.SEMESTER.id,
         absenceReason: reason,
         absenceNote: note,
         proofStatus: proofAvailable ? 'available' : 'not_provided',
@@ -949,7 +950,7 @@ window.AttendApp = (function() {
       openAbsenceModal(dateStr, subjectId, sessionKey);
       return;
     }
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
     _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
@@ -975,7 +976,7 @@ window.AttendApp = (function() {
       ? override
       : AttendTimetable.getSessionsForDate(_state.markDate);
     for (const s of sessions) {
-      await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status);
+      await AttendDB.upsertAttendance(dateStr, s.subjectId, s.key, status, '', { semesterId: AttendTimetable.SEMESTER.id });
     }
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
