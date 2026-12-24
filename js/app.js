@@ -8,7 +8,9 @@ window.AttendApp = (function() {
   /* ── STATE ─────────────────────────────────────────────────── */
   let _state = {
     profile:          null,   // { name, usn, batch }
-    target:           87,
+    target:           87,     // Personal planning target; not an institution rule
+    policy:           null,
+    absenceDraft:     null,
     theme:            'dark',
     allRecords:       [],
     holidays:         [],
@@ -29,6 +31,9 @@ window.AttendApp = (function() {
       _setLoad('Loading profile…', 35);
       _state.profile  = await AttendDB.getSetting('profile');
       _state.target   = await AttendDB.getSetting('target', 87);
+      _state.policy   = AttendPolicy.normalizePolicy(
+        await AttendDB.getSetting('attendancePolicy', AttendPolicy.defaultPolicy())
+      );
       _state.theme    = await AttendDB.getSetting('theme', 'dark');
 
       _setLoad('Loading attendance data…', 55);
@@ -262,7 +267,7 @@ window.AttendApp = (function() {
   /* ── DASHBOARD ──────────────────────────────────────────────── */
   async function loadDashboard() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     // Greeting
     const p = _state.profile || {};
@@ -396,8 +401,10 @@ window.AttendApp = (function() {
       const rec = dayRecs.find(r => r.sessionKey === s.key);
       const status = rec ? rec.status : null;
 
-      const isP = status === 'present', isA = status === 'absent',
-            isM = status === 'medical', isD = status === 'duty';
+      const isP = status === 'present' || status === 'medical' || status === 'duty';
+      const isA = status === 'absent';
+      const isM = status === 'partial';
+      const isD = status === 'cancelled';
 
       return `<div class="today-class">
         <div class="tc-time-col">
@@ -412,19 +419,26 @@ window.AttendApp = (function() {
         <div class="tc-quick-mark">
           <button class="qm-btn ${isP?'p-active':''}" title="Present"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','present')">✓</button>
-          <button class="qm-btn ${isA?'a-active':''}" title="Absent"
+          <button class="qm-btn ${isA?'a-active':''}" title="Absent — add a reason"
             onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','absent')">✗</button>
-          <button class="qm-btn ${isM?'m-active':''}" title="Medical"
-            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','medical')">🏥</button>
-          <button class="qm-btn ${isD?'d-active':''}" title="Duty Leave"
-            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','duty')">📋</button>
+          <button class="qm-btn ${isM?'m-active':''}" title="Partial attendance"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','partial')">½</button>
+          <button class="qm-btn ${isD?'d-active':''}" title="Class was not held"
+            onclick="AttendApp.quickMark('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
       </div>`;
     }).join('');
   }
 
   async function quickMark(dateStr, subjectId, sessionKey, status) {
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+    if (status === 'absent') {
+      openAbsenceModal(dateStr, subjectId, sessionKey);
+      return;
+    }
+    const metadata = status === 'partial'
+      ? { attendanceFraction: _state.policy.partialAttendanceCredit }
+      : {};
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', metadata);
     _state.allRecords = await AttendDB.getAllAttendance();
     const today = new Date(); today.setHours(0,0,0,0);
     const todayStr = AttendUtils.dateToStr(today);
@@ -433,7 +447,7 @@ window.AttendApp = (function() {
       const dayRecs  = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -502,23 +516,87 @@ window.AttendApp = (function() {
           <div class="mi-code">${sub.code} · ${s.type === 'T' ? 'Theory' : s.type === 'L' ? 'Lab' : 'Project'}</div>
         </div>
         <div class="mi-buttons">
-          <button class="mark-btn present ${activeClass('present')}"
+          <button class="mark-btn present ${activeClass('present')}" title="Present"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','present')">P</button>
-          <button class="mark-btn absent ${activeClass('absent')}"
+          <button class="mark-btn absent ${activeClass('absent')}" title="Absent — add a reason"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','absent')">A</button>
-          <button class="mark-btn medical ${activeClass('medical')}"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','medical')">M</button>
-          <button class="mark-btn duty ${activeClass('duty')}"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','duty')">D</button>
+          <button class="mark-btn medical ${activeClass('partial')}" title="Partial attendance — planning estimate"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','partial')">½</button>
+          <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
+            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
       </div>`;
     }).join('');
   }
 
-  async function markSession(dateStr, subjectId, sessionKey, status) {
-    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
+  function openAbsenceModal(dateStr, subjectId, sessionKey) {
+    _state.absenceDraft = { dateStr, subjectId, sessionKey };
+    const modal = document.getElementById('absence-modal');
+    const subject = AttendTimetable.getSubject(subjectId);
+    const heading = document.getElementById('absence-modal-heading');
+    if (heading) heading.textContent = 'Record absence' + (subject ? ' — ' + subject.name : '');
+    const reason = document.getElementById('absence-reason');
+    const note = document.getElementById('absence-note');
+    const proof = document.getElementById('absence-proof');
+    if (reason) reason.value = 'medical';
+    if (note) note.value = '';
+    if (proof) proof.checked = false;
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeAbsenceModal() {
+    const modal = document.getElementById('absence-modal');
+    if (modal) modal.classList.add('hidden');
+    _state.absenceDraft = null;
+  }
+
+  async function saveAbsenceDetails() {
+    const draft = _state.absenceDraft;
+    if (!draft) return;
+    const reason = document.getElementById('absence-reason').value;
+    const note = document.getElementById('absence-note').value.trim();
+    const proofAvailable = document.getElementById('absence-proof').checked;
+
+    await AttendDB.upsertAttendance(
+      draft.dateStr, draft.subjectId, draft.sessionKey, 'absent', note,
+      {
+        absenceReason: reason,
+        absenceNote: note,
+        proofStatus: proofAvailable ? 'available' : 'not_provided',
+        exceptionStatus: 'not_submitted',
+        exceptionRecordedAt: new Date().toISOString()
+      }
+    );
+    closeAbsenceModal();
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    toast('Absence reason saved. It has not been institution-approved.', 'info');
+  }
+
+  async function markSession(dateStr, subjectId, sessionKey, status) {
+    if (status === 'absent') {
+      openAbsenceModal(dateStr, subjectId, sessionKey);
+      return;
+    }
+    const metadata = status === 'partial'
+      ? { attendanceFraction: _state.policy.partialAttendanceCredit }
+      : {};
+    await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status, '', metadata);
+    _state.allRecords = await AttendDB.getAllAttendance();
+    await _renderMarkPage();
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    if (status === 'cancelled') {
+      toast('Class marked as not held and removed from the attendance denominator.', 'info');
+    } else {
+      toast(status === 'partial' ? 'Partial attendance recorded as a planning estimate.' : 'Attendance updated.', 'success');
+    }
   }
 
   async function bulkMark(status) {
@@ -549,7 +627,7 @@ window.AttendApp = (function() {
   /* ── SUBJECTS PAGE ──────────────────────────────────────────── */
   async function loadSubjects() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     const el = document.getElementById('subjects-container');
     if (!el) return;
@@ -610,7 +688,7 @@ window.AttendApp = (function() {
   /* ── ANALYTICS ──────────────────────────────────────────────── */
   async function loadAnalytics() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
 
     // Small delay to ensure canvas is in DOM
     await _delay(50);
@@ -736,7 +814,9 @@ window.AttendApp = (function() {
     const t = parseInt(document.getElementById('s-target').value, 10);
     if (isNaN(t) || t < 0 || t > 100) { toast('Enter a valid percentage (0–100)', 'error'); return; }
     _state.target = t;
+    _state.policy.personalTarget = t;
     await AttendDB.setSetting('target', t);
+    await AttendDB.setSetting('attendancePolicy', _state.policy);
     toast('🎯 Target updated to ' + t + '%', 'success');
   }
 
@@ -1029,6 +1109,9 @@ window.AttendApp = (function() {
     loadSettings,
     quickMark,
     markSession,
+    openAbsenceModal,
+    closeAbsenceModal,
+    saveAbsenceDetails,
     bulkMark,
     changeDate,
     goToToday,
