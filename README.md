@@ -95,7 +95,7 @@ Academic configurations and attendance data are stored locally in IndexedDB. Clo
 The academic configuration validator uses Node.js's built-in test runner and requires no package installation:
 
 ```bash
-node --test tests/academic-config.test.cjs tests/timetable-import.test.cjs
+node --test tests/academic-config.test.cjs tests/timetable-config.test.cjs tests/timetable-import.test.cjs
 ```
 
 GitHub Actions runs this test file on pushes and pull requests.
