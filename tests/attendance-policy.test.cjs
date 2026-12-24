@@ -103,17 +103,6 @@ test('unmapped pending requests never promise a potential attendance percentage'
   assert.equal(result.potentialNeedsInstitutionPolicy, true);
 });
 
-test('partial sessions use the configurable planning fraction', () => {
-  const policy = Policy.defaultPolicy();
-  policy.partialAttendanceCredit = 0.25;
-  const result = Policy.calculate([
-    { status: 'present' },
-    { status: 'partial' }
-  ], 2, policy);
-  assert.equal(result.actualAttended, 1.25);
-  assert.equal(result.actualPct, 62.5);
-});
-
 test('rejects invalid percentage and unknown adjustment mode', () => {
   const policy = Policy.defaultPolicy();
   policy.personalTarget = 120;
@@ -160,4 +149,21 @@ test('evidence availability alone never grants attendance credit', () => {
   ], 2);
   assert.equal(result.actualPct, 50);
   assert.equal(result.recognizedPct, 50);
+});
+
+test('attendance is binary: legacy or unknown partial records receive no fractional credit', () => {
+  const result = Policy.calculate([
+    { status: 'present' },
+    { status: 'partial', attendanceFraction: 0.75 },
+    { status: 'absent' }
+  ], 3);
+  assert.equal(result.actualAttended, 1);
+  assert.equal(result.actualConducted, 3);
+  assert.equal(result.actualPct, 33.33);
+});
+
+test('policy has no partial attendance credit setting', () => {
+  const policy = Policy.defaultPolicy();
+  assert.equal(Object.prototype.hasOwnProperty.call(policy, 'partialAttendanceCredit'), false);
+  assert.equal(Policy.validatePolicy(policy).valid, true);
 });
