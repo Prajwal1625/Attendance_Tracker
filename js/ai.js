@@ -37,7 +37,6 @@ window.AttendAI = (function() {
     const futureTotal = futureStart <= semEnd
       ? AttendTimetable.countSessionsForSubject(id, futureStart, semEnd)
       : 0;
-    const grandTotal = pastTotal + futureTotal;
 
     // Filter records for this subject
     const semStartStr = AttendTimetable.SEMESTER.start;
@@ -58,6 +57,16 @@ window.AttendAI = (function() {
     const medical = attendance.rawMedical;
     const duty = attendance.rawOfficial;
 
+    const futureCancelled = allRecords.filter(r =>
+      r.subjectId === id &&
+      r.status === 'cancelled' &&
+      r.date >= AttendUtils.dateToStr(futureStart) &&
+      r.date <= AttendTimetable.SEMESTER.end &&
+      AttendTimetable.isSessionScheduled(r.date, r.subjectId, r.sessionKey)
+    ).length;
+    const adjustedFutureTotal = Math.max(0, futureTotal - futureCancelled);
+    const grandTotal = pastTotal + adjustedFutureTotal;
+
     // Minimum sessions needed at semester end to reach target
     const minNeeded = Math.ceil(grandTotal * (target / 100));
 
@@ -65,16 +74,16 @@ window.AttendAI = (function() {
     const additionalNeeded = Math.max(0, minNeeded - effectiveAttended);
 
     // Safe misses = future sessions we can skip and still reach target
-    const safeMisses = Math.max(0, futureTotal - additionalNeeded);
+    const safeMisses = Math.max(0, adjustedFutureTotal - additionalNeeded);
 
     // Best possible % if we attend every remaining class
     const bestPossible = grandTotal > 0
-      ? ((effectiveAttended + futureTotal) / grandTotal) * 100
+      ? ((effectiveAttended + adjustedFutureTotal) / grandTotal) * 100
       : 0;
 
     // Projected % if current trend continues
     const trendRate = pastTotal > 0 ? effectiveAttended / pastTotal : 1;
-    const projectedAttended = effectiveAttended + Math.round(futureTotal * trendRate);
+    const projectedAttended = effectiveAttended + Math.round(adjustedFutureTotal * trendRate);
     const projectedPct = grandTotal > 0 ? (projectedAttended / grandTotal) * 100 : 0;
 
     // Alert level. Do not mark a student critical before any semester
@@ -109,7 +118,8 @@ window.AttendAI = (function() {
       potentialAvailable: attendance.potentialAvailable,
       potentialNeedsInstitutionPolicy: attendance.potentialNeedsInstitutionPolicy,
       pastTotal,
-      futureTotal,
+      futureTotal: adjustedFutureTotal,
+      futureCancelled,
       grandTotal,
       minNeeded,
       additionalNeeded,
