@@ -529,8 +529,6 @@ window.AttendApp = (function() {
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','absent')">A</button>
           <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
             onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
-          <button class="mark-btn duty ${activeClass('cancelled')}" title="Class was not held"
-            onclick="AttendApp.markSession('${dateStr}','${s.subjectId}','${s.key}','cancelled')">×</button>
         </div>
       </div>`;
     }).join('');
