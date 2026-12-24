@@ -27,6 +27,22 @@ window.AttendApp = (function() {
     overrideDate:     null    // date string being edited in modal
   };
 
+  function _getPlanningTarget() {
+    const personal = Number.isFinite(Number(_state.target)) ? Number(_state.target) : 0;
+    const configuredMinimum = _state.policy && Number.isFinite(Number(_state.policy.officialMinimum))
+      ? Number(_state.policy.officialMinimum) : 0;
+    return Math.max(personal, configuredMinimum);
+  }
+
+  function _getPlanningTargetDescription() {
+    const official = _state.policy ? _state.policy.officialMinimum : null;
+    if (official === null || official === undefined) {
+      return 'Personal planning target: ' + _state.target + '%.';
+    }
+    return 'Personal target: ' + _state.target + '% · Official minimum configured: ' +
+      official + '% · Forecasts use ' + _getPlanningTarget() + '%.';
+  }
+
   /* ── INIT ───────────────────────────────────────────────────── */
   async function init() {
     try {
@@ -286,12 +302,14 @@ window.AttendApp = (function() {
   /* ── DASHBOARD ──────────────────────────────────────────────── */
   async function loadDashboard() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     // Greeting
     const p = _state.profile || {};
     document.getElementById('page-heading').textContent = `Hi, ${p.name || 'Student'}! 👋`;
     document.getElementById('page-sub').textContent     = AttendUtils.getGreeting();
+    const greetingSub = document.getElementById('greeting-sub');
+    if (greetingSub) greetingSub.textContent = _getPlanningTargetDescription();
 
     // Overall stats
     const overall = AttendAI.getOverallStats(_state.analyses);
@@ -303,7 +321,7 @@ window.AttendApp = (function() {
     AttendCharts.drawRingChart(
       'overall-ring-chart',
       overall.overallPct,
-      _state.target
+      _getPlanningTarget()
     );
     document.getElementById('overall-pct-text').textContent = AttendUtils.fmtPct(overall.overallPct);
     const actualText = document.getElementById('overall-actual-text');
@@ -353,7 +371,7 @@ window.AttendApp = (function() {
       banner.innerHTML = `<div class="banner-icon">✅</div>
         <div class="banner-content">
           <strong>All subjects on track!</strong>
-          <p>Keep it up — you are maintaining your ${_state.target}% personal planning target.</p>
+          <p>Keep it up — you are on track for the ${_getPlanningTarget()}% planning threshold.</p>
         </div>`;
       banner.classList.remove('hidden');
     } else {
@@ -370,7 +388,7 @@ window.AttendApp = (function() {
       if (!sub) return '';
       const pct    = analysis.currentPct;
       const pctVal = pct !== null ? pct : 0;
-      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
+      const color  = AttendUtils.pctColorVar(pctVal, _getPlanningTarget());
       const alertIcon = analysis.alertLevel === 'critical' ? '🚨'
                       : analysis.alertLevel === 'warning'  ? '⚠️' : '✅';
       let statusHtml = '';
@@ -383,7 +401,7 @@ window.AttendApp = (function() {
       }
 
       const barWidth = Math.min(100, pctVal).toFixed(1);
-      const targetLeft = Math.min(99, _state.target);
+      const targetLeft = Math.min(99, _getPlanningTarget());
 
       return `<div class="subject-card" style="--subject-color:${sub.color}">
         <div class="sc-header">
@@ -471,7 +489,7 @@ window.AttendApp = (function() {
       const dayRecs  = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -609,7 +627,7 @@ window.AttendApp = (function() {
       const dayRecs = _state.allRecords.filter(r => r.date === todayStr);
       _renderTodayList(sessions, dayRecs, todayStr);
     }
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -628,7 +646,7 @@ window.AttendApp = (function() {
     await AttendDB.upsertAttendance(dateStr, subjectId, sessionKey, status);
     _state.allRecords = await AttendDB.getAllAttendance();
     await _renderMarkPage();
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -671,7 +689,7 @@ window.AttendApp = (function() {
   /* ── SUBJECTS PAGE ──────────────────────────────────────────── */
   async function loadSubjects() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     const el = document.getElementById('subjects-container');
     if (!el) return;
@@ -681,8 +699,8 @@ window.AttendApp = (function() {
       if (!a) return '';
       const pct   = a.currentPct;
       const pctVal = pct !== null ? pct : 0;
-      const color  = AttendUtils.pctColorVar(pctVal, _state.target);
-      const insight = AttendAI.getInsightText(a, _state.target);
+      const color  = AttendUtils.pctColorVar(pctVal, _getPlanningTarget());
+      const insight = AttendAI.getInsightText(a, _getPlanningTarget());
       const barW    = Math.min(100, pctVal).toFixed(1);
 
       return `<div class="subject-detail-card" style="border-left:4px solid ${sub.color}">
@@ -698,7 +716,7 @@ window.AttendApp = (function() {
         <div class="sdc-progress">
           <div class="sdc-bar">
             <div class="sdc-fill" style="width:${barW}%;background:linear-gradient(90deg,${sub.color},${color})"></div>
-            <div class="sdc-target" style="left:${_state.target}%"></div>
+            <div class="sdc-target" style="left:${_getPlanningTarget()}%"></div>
           </div>
         </div>
         <div class="sdc-grid">
@@ -733,13 +751,13 @@ window.AttendApp = (function() {
   /* ── ANALYTICS ──────────────────────────────────────────────── */
   async function loadAnalytics() {
     _state.allRecords = await AttendDB.getAllAttendance();
-    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses   = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
 
     // Small delay to ensure canvas is in DOM
     await _delay(50);
-    AttendCharts.drawTrendChart('trend-chart',      _state.allRecords, _state.target);
-    AttendCharts.drawComparisonChart('comparison-chart', _state.analyses, _state.target);
-    AttendCharts.drawCalendarHeatmap('calendar-heatmap', _state.allRecords, _state.target);
+    AttendCharts.drawTrendChart('trend-chart',      _state.allRecords, _getPlanningTarget());
+    AttendCharts.drawComparisonChart('comparison-chart', _state.analyses, _getPlanningTarget());
+    AttendCharts.drawCalendarHeatmap('calendar-heatmap', _state.allRecords, _getPlanningTarget());
   }
 
   /* ── TIMETABLE PAGE ─────────────────────────────────────────── */
@@ -852,6 +870,7 @@ window.AttendApp = (function() {
       summary.innerHTML = '<strong>Active:</strong> ' + _escapeHTML(active.institutionName) +
         ' · ' + _escapeHTML(active.policyName) + ' v' + _escapeHTML(active.version) +
         '<br><span>Scope: ' + _escapeHTML(AttendPolicyProfiles.describeScope(active)) +
+        ' · Official minimum: ' + (active.officialMinimum === null || active.officialMinimum === undefined ? 'Not specified' : _escapeHTML(active.officialMinimum + '%')) +
         ' · Student-entered / unverified copy</span>';
     } else {
       summary.textContent = 'No institution policy profile is active. Actual attendance will still be tracked normally; no exception adjustment is assumed.';
@@ -877,7 +896,7 @@ window.AttendApp = (function() {
     _state.policy = AttendPolicy.defaultPolicy();
     await AttendDB.setSetting('activeAttendancePolicyProfileId', null);
     await AttendDB.setSetting('attendancePolicy', _state.policy);
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -899,7 +918,7 @@ window.AttendApp = (function() {
     _state.policy = AttendPolicyProfiles.toAttendancePolicy(profile, _state.target);
     await AttendDB.setSetting('activeAttendancePolicyProfileId', profile.id);
     await AttendDB.setSetting('attendancePolicy', _state.policy);
-    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _state.target, _state.policy);
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
     _renderAlertBanner(_state.analyses);
     _renderSubjectCards(_state.analyses);
     _updateNotifPanel();
@@ -1050,7 +1069,13 @@ window.AttendApp = (function() {
     _state.policy.personalTarget = t;
     await AttendDB.setSetting('target', t);
     await AttendDB.setSetting('attendancePolicy', _state.policy);
-    toast('🎯 Target updated to ' + t + '%', 'success');
+    _state.analyses = AttendAI.analyzeAll(_state.allRecords, _getPlanningTarget(), _state.policy);
+    _renderAlertBanner(_state.analyses);
+    _renderSubjectCards(_state.analyses);
+    _updateNotifPanel();
+    const targetDescription = document.getElementById('greeting-sub');
+    if (targetDescription) targetDescription.textContent = _getPlanningTargetDescription();
+    toast('🎯 Personal target updated to ' + t + '%. Forecasts use the higher configured threshold.', 'success');
   }
 
   async function addHoliday() {
@@ -1142,12 +1167,12 @@ window.AttendApp = (function() {
     const el = document.getElementById('notif-items');
     if (!el) return;
 
-    const alerts = AttendAI.buildAlertMessages(_state.analyses, _state.target);
+    const alerts = AttendAI.buildAlertMessages(_state.analyses, _getPlanningTarget());
 
     if (alerts.length === 0) {
       el.innerHTML = `<div class="notif-item safe">
         <span class="ni-icon">✅</span>
-        <div><strong>All good!</strong><p>All subjects are on track for ${_state.target}%+</p></div>
+        <div><strong>All good!</strong><p>All subjects are on track for ${_getPlanningTarget()}%+</p></div>
       </div>`;
     } else {
       el.innerHTML = alerts.map(a => `
