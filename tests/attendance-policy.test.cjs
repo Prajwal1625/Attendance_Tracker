@@ -130,3 +130,34 @@ test('ignores non-attendance statuses without granting credit', () => {
   assert.equal(result.actualAttended, 1);
   assert.equal(result.actualConducted, 3);
 });
+
+test('approved exception requiring institution policy is flagged without automatic credit', () => {
+  const result = Policy.calculate([
+    { status: 'present' },
+    { status: 'absent', absenceReason: 'medical', exceptionStatus: 'approved' }
+  ], 2);
+  assert.equal(result.actualPct, 50);
+  assert.equal(result.recognizedPct, 50);
+  assert.equal(result.approvedNeedsInstitutionPolicy, true);
+});
+
+test('rejected exception does not enter pending or adjusted attendance', () => {
+  const policy = Policy.defaultPolicy();
+  policy.reasonRules.medical.onApproval = 'count_as_attended';
+  const result = Policy.calculate([
+    { status: 'present' },
+    { status: 'absent', absenceReason: 'medical', exceptionStatus: 'rejected' }
+  ], 2, policy);
+  assert.equal(result.pendingExceptions, 0);
+  assert.equal(result.recognizedPct, 50);
+  assert.equal(result.potentialPct, null);
+});
+
+test('evidence availability alone never grants attendance credit', () => {
+  const result = Policy.calculate([
+    { status: 'present' },
+    { status: 'absent', absenceReason: 'medical', proofStatus: 'available', exceptionStatus: 'not_submitted' }
+  ], 2);
+  assert.equal(result.actualPct, 50);
+  assert.equal(result.recognizedPct, 50);
+});
