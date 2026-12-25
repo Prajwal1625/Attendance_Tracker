@@ -20,11 +20,11 @@ function tableTSV() {
     word('09:00', 35, 90, 45, 18),
     word('-', 90, 90, 8, 18),
     word('09:55', 105, 90, 45, 18),
-    word('BCS501', 190, 90, 65, 18),
-    word('Software', 260, 90, 65, 18),
-    word('Engineering', 325, 90, 86, 18),
-    word('MA101', 405, 90, 55, 18),
-    word('Mathematics', 460, 90, 95, 18)
+    word('BCS501', 160, 90, 50, 18),
+    word('Software', 215, 90, 50, 18),
+    word('Engineering', 265, 90, 55, 18),
+    word('MA101', 365, 90, 45, 18),
+    word('Mathematics', 415, 90, 70, 18)
   ].join('\n');
 }
 
@@ -71,6 +71,15 @@ test('reconstructs a simple weekday-column timetable from OCR word positions', (
   assert.equal(result.rows[1].subjectId, 'MA101');
   assert.equal(result.rows[1].subjectName, 'Mathematics');
   assert.ok(result.warnings.some(warning => warning.includes('word positions')));
+});
+
+test('generates the same temporary subject code for repeated subject names', () => {
+  const result = OCR.parseRecognition([
+    'Monday 09:00-09:55 Database Systems',
+    'Wednesday 10:00-10:55 Database Systems'
+  ].join('\\n'), '');
+  assert.equal(result.rows.length, 2);
+  assert.equal(result.rows[0].subjectId, result.rows[1].subjectId);
 });
 
 test('reports when OCR text does not contain complete class rows', () => {
