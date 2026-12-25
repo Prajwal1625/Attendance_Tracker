@@ -501,7 +501,7 @@ window.AttendTimetableOCR = (function () {
     const rows = _mergeAdjacentLabSessions(uniqueRows);
     const warnings = chosen.warnings.slice();
 
-    if (rows.length > uniqueRows.length) {
+    if (rows.length < uniqueRows.length) {
       warnings.push('Adjacent periods with the same recognised lab subject were combined into one continuous lab session.');
     }
     if (!rows.length) {
