@@ -118,7 +118,7 @@ test('reconstructs a simple weekday-column timetable from OCR word positions', (
   assert.equal(result.rows[0].subjectName, 'Software Engineering');
   assert.equal(result.rows[1].subjectId, 'MA101');
   assert.equal(result.rows[1].subjectName, 'Mathematics');
-  assert.ok(result.warnings.some(warning => warning.includes('weekday-column')));
+  assert.ok(result.warnings.some(warning => warning.toLowerCase().includes('weekday-column')));
 });
 
 test('carries a merged weekday label down subsequent time-and-subject rows', () => {
