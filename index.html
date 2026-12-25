@@ -149,6 +149,21 @@
           <input type="file" id="onboard-timetable-file" class="form-input" accept=".csv,.json,text/csv,application/json">
           <p class="toggle-desc">CSV rows describe one class each. JSON uses AttendAI's full academic configuration format.</p>
         </div>
+        <div class="photo-ocr-card">
+          <h4>📷 Extract timetable from a photo</h4>
+          <p class="toggle-desc">Upload a clear, straight-on photo of a printed timetable. English OCR runs in your browser; the photo is not uploaded to an AI API.</p>
+          <div class="form-group">
+            <label class="form-label" for="onboard-timetable-image">Timetable photo (JPG, PNG, WebP or BMP; max 10 MB)</label>
+            <input type="file" id="onboard-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment">
+          </div>
+          <img id="onboard-photo-preview" class="ocr-photo-preview hidden" alt="Selected timetable photo preview">
+          <div class="import-actions">
+            <button type="button" class="btn-primary" id="onboard-photo-run" onclick="AttendApp.extractTimetableFromPhoto('onboarding')">Read Photo &amp; Suggest Classes</button>
+          </div>
+          <p id="onboard-photo-status" class="ocr-photo-status" aria-live="polite">Photo extraction has not started.</p>
+          <div id="onboard-photo-review" class="photo-ocr-review hidden"></div>
+          <p class="import-limit-note">OCR is English-only in this release. It may miss merged cells, handwritten text, rotated or blurry content. Every suggested day, subject and time must be checked before use.</p>
+        </div>
         <div class="form-group">
           <label class="form-label" for="onboard-timetable-csv">Or paste timetable CSV rows</label>
           <textarea id="onboard-timetable-csv" class="form-input import-csv-textarea" rows="4" placeholder="day,subjectId,subjectName,shortName,credits,faculty,subjectType,start,end,sessionType,batch&#10;Monday,CS101,Programming Fundamentals,Programming,4,,CORE,09:00,09:55,T,"></textarea>
@@ -181,7 +196,7 @@
           <button type="button" class="btn-ghost" onclick="AttendApp.downloadTimetableTemplate()">Download CSV Template</button>
           <button type="button" class="btn-primary" onclick="AttendApp.previewOnboardingTimetable()">Validate &amp; Preview</button>
         </div>
-        <p class="import-limit-note">Scanned timetable photos and Excel workbooks are not parsed in this version. Convert Excel to CSV, or enter the timetable rows manually. Always check the preview against your college timetable.</p>
+        <p class="import-limit-note">Excel workbooks still need conversion to CSV. Photo OCR provides editable suggestions only; check every extracted row before validation and application.</p>
         <div id="onboard-import-preview" class="import-preview hidden" aria-live="polite"></div>
       </div>
 
@@ -484,6 +499,21 @@
               <label class="form-label" for="academic-import-file">Import timetable (.csv or .json, max 2 MB)</label>
               <input type="file" id="academic-import-file" class="form-input" accept=".csv,.json,text/csv,application/json">
             </div>
+            <div class="photo-ocr-card">
+              <h4>📷 Extract timetable from a photo</h4>
+              <p class="toggle-desc">Upload a clear photo. OCR runs locally in this browser; extracted rows stay as editable suggestions until you validate and apply them.</p>
+              <div class="form-group">
+                <label class="form-label" for="settings-timetable-image">Timetable photo (JPG, PNG, WebP or BMP; max 10 MB)</label>
+                <input type="file" id="settings-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment">
+              </div>
+              <img id="settings-photo-preview" class="ocr-photo-preview hidden" alt="Selected timetable photo preview">
+              <div class="import-actions">
+                <button type="button" class="btn-primary" id="settings-photo-run" onclick="AttendApp.extractTimetableFromPhoto('settings')">Read Photo &amp; Suggest Classes</button>
+              </div>
+              <p id="settings-photo-status" class="ocr-photo-status" aria-live="polite">Photo extraction has not started.</p>
+              <div id="settings-photo-review" class="photo-ocr-review hidden"></div>
+              <p class="import-limit-note">English printed text only. Check every extracted row against the original image; OCR can misread timetable grids, abbreviations and times.</p>
+            </div>
             <div class="form-group">
               <label class="form-label" for="academic-manual-csv">Or paste timetable CSV rows</label>
               <textarea id="academic-manual-csv" class="form-input import-csv-textarea" rows="4" placeholder="Paste rows using the AttendAI CSV template"></textarea>
@@ -521,7 +551,7 @@
               <button class="btn-ghost" type="button" onclick="AttendApp.exportTimetableCSV()">Export Timetable CSV</button>
               <button class="btn-ghost" type="button" onclick="AttendApp.exportAcademicJSON()">Export Full Academic Config (JSON)</button>
             </div>
-            <p class="import-limit-note">Applying a new timetable does not erase attendance records, but records that no longer match its sessions are excluded from current calculations. Export a backup before replacing your timetable. Photos and .xlsx files need conversion to CSV in this release.</p>
+            <p class="import-limit-note">Applying a new timetable does not erase attendance records, but records that no longer match its sessions are excluded from current calculations. Export a backup before replacing your timetable. Excel .xlsx files still need conversion to CSV.</p>
           </div>
 
           <div class="settings-card">
@@ -862,6 +892,7 @@
 <!-- App scripts (order matters — dependencies first) -->
 <script src="js/academic-config.js"></script>
 <script src="js/timetable-import.js"></script>
+<script src="js/timetable-ocr.js"></script>
 <script src="js/utils.js"></script>
 <script src="js/db.js"></script>
 <script src="js/timetable.js"></script>
