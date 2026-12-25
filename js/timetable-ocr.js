@@ -191,7 +191,7 @@ window.AttendTimetableOCR = (function () {
 
   function _parseGridRows(tsv) {
     const words = _parseTSV(tsv);
-    if (words.length < 12) return { rows: [], warnings: [] };
+    if (words.length < 8) return { rows: [], warnings: [] };
     const visualRows = _clusterWordsByRow(words);
     const dayHeaderCandidates = visualRows.map(row => {
       const found = new Map();
