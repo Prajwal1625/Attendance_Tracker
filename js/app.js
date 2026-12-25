@@ -482,6 +482,46 @@ window.AttendApp = (function() {
     toast(rows.length + ' photo suggestions added to the manual timetable. Correct missing values, then validate.', 'success');
   }
 
+  function resetPhotoOcr(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const fileInput = document.getElementById(prefix + '-timetable-image');
+    const status = document.getElementById(prefix + '-photo-status');
+    const preview = document.getElementById(prefix + '-photo-preview');
+    const review = document.getElementById(prefix + '-photo-review');
+    const urlKey = scope === 'settings' ? 'settingsOcrPreviewUrl' : 'onboardOcrPreviewUrl';
+
+    _setOcrState(scope, [], [], '');
+    if (_state[urlKey]) {
+      URL.revokeObjectURL(_state[urlKey]);
+      _state[urlKey] = null;
+    }
+    if (preview) {
+      preview.removeAttribute('src');
+      preview.classList.add('hidden');
+    }
+    if (review) {
+      review.innerHTML = '';
+      review.classList.add('hidden');
+    }
+
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) {
+      if (status) status.textContent = 'Choose a timetable photo to begin.';
+      return;
+    }
+    if (file.size > AttendTimetableOCR.MAX_IMAGE_BYTES || !/^image\\/(jpeg|png|webp|bmp)$/i.test(file.type || '')) {
+      if (status) status.textContent = 'Choose a JPG, PNG, WebP or BMP photo under 10 MB.';
+      return;
+    }
+
+    _state[urlKey] = URL.createObjectURL(file);
+    if (preview) {
+      preview.src = _state[urlKey];
+      preview.classList.remove('hidden');
+    }
+    if (status) status.textContent = 'New photo selected. Run extraction to create fresh suggestions.';
+  }
+
   async function extractTimetableFromPhoto(scope) {
     const prefix = scope === 'settings' ? 'settings' : 'onboard';
     const fileInput = document.getElementById(prefix + '-timetable-image');
@@ -498,11 +538,12 @@ window.AttendApp = (function() {
     if (status) status.textContent = 'Starting photo extraction…';
     try {
       const urlKey = scope === 'settings' ? 'settingsOcrPreviewUrl' : 'onboardOcrPreviewUrl';
-      if (_state[urlKey]) URL.revokeObjectURL(_state[urlKey]);
-      _state[urlKey] = URL.createObjectURL(file);
-      if (preview) {
-        preview.src = _state[urlKey];
-        preview.classList.remove('hidden');
+      if (!_state[urlKey]) {
+        _state[urlKey] = URL.createObjectURL(file);
+        if (preview) {
+          preview.src = _state[urlKey];
+          preview.classList.remove('hidden');
+        }
       }
 
       const result = await AttendTimetableOCR.recognizeImage(file, progress => {
@@ -2051,6 +2092,7 @@ window.AttendApp = (function() {
     previewOnboardingTimetable,
     previewAcademicImport,
     extractTimetableFromPhoto,
+    resetPhotoOcr,
     updateOcrCandidate,
     removeOcrCandidate,
     addOcrCandidate,
