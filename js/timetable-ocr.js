@@ -211,8 +211,12 @@ window.AttendTimetableOCR = (function () {
       .sort((a, b) => a.x - b.x);
     const boundaries = days.map((item, index) => ({
       ...item,
-      minX: index === 0 ? -Infinity : (days[index - 1].x + item.x) / 2,
-      maxX: index === days.length - 1 ? Infinity : (item.x + days[index + 1].x) / 2
+      minX: index === 0
+        ? item.x - (days[index + 1].x - item.x) / 2
+        : (days[index - 1].x + item.x) / 2,
+      maxX: index === days.length - 1
+        ? item.x + (item.x - days[index - 1].x) / 2
+        : (item.x + days[index + 1].x) / 2
     }));
 
     const medianHeight = words.map(word => word.height).sort((a, b) => a - b)[Math.floor(words.length / 2)] || 12;
