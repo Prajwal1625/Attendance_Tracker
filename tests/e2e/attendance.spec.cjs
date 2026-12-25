@@ -339,6 +339,8 @@ test('Photo timetable OCR creates editable suggestions and requires review befor
   await page.locator('#onboard-use-demo').uncheck();
 
   await page.evaluate(() => {
+    // The OCR API is mocked in this browser test; the upload path still validates image MIME/size.
+    window.createImageBitmap = undefined;
     window.Tesseract = {
       createWorker: async () => ({
         recognize: async () => ({
