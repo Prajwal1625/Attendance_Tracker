@@ -77,7 +77,7 @@ test('generates the same temporary subject code for repeated subject names', () 
   const result = OCR.parseRecognition([
     'Monday 09:00-09:55 Database Systems',
     'Wednesday 10:00-10:55 Database Systems'
-  ].join('\\n'), '');
+  ].join('\n'), '');
   assert.equal(result.rows.length, 2);
   assert.equal(result.rows[0].subjectId, result.rows[1].subjectId);
 });
