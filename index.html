@@ -154,7 +154,7 @@
           <p class="toggle-desc">Upload a clear, straight-on photo of a printed timetable. English OCR runs in your browser; the photo is not uploaded to an AI API.</p>
           <div class="form-group">
             <label class="form-label" for="onboard-timetable-image">Timetable photo (JPG, PNG, WebP or BMP; max 10 MB)</label>
-            <input type="file" id="onboard-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment">
+            <input type="file" id="onboard-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment" onchange="AttendApp.resetPhotoOcr('onboarding')">
           </div>
           <img id="onboard-photo-preview" class="ocr-photo-preview hidden" alt="Selected timetable photo preview">
           <div class="import-actions">
@@ -504,7 +504,7 @@
               <p class="toggle-desc">Upload a clear photo. OCR runs locally in this browser; extracted rows stay as editable suggestions until you validate and apply them.</p>
               <div class="form-group">
                 <label class="form-label" for="settings-timetable-image">Timetable photo (JPG, PNG, WebP or BMP; max 10 MB)</label>
-                <input type="file" id="settings-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment">
+                <input type="file" id="settings-timetable-image" class="form-input" accept="image/jpeg,image/png,image/webp,image/bmp" capture="environment" onchange="AttendApp.resetPhotoOcr('settings')">
               </div>
               <img id="settings-photo-preview" class="ocr-photo-preview hidden" alt="Selected timetable photo preview">
               <div class="import-actions">
