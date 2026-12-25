@@ -5,6 +5,9 @@
 'use strict';
 
 window.AttendAI = (function() {
+  const AttendUtils = window.AttendUtils;
+  const AttendTimetable = window.AttendTimetable;
+  const AttendPolicy = window.AttendPolicy;
 
   /**
    * Legacy statuses retained for records created by earlier AttendAI versions.
