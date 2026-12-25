@@ -23,7 +23,7 @@ AttendAI is a browser-based attendance management application designed to help s
 - CSS3
 - Vanilla JavaScript (modular files)
 - IndexedDB
-- Chart.js 4.4.0 (loaded from jsDelivr CDN)
+- Chart.js 4.4.0 and Tesseract.js 7.0.0 (loaded from jsDelivr CDN on demand)
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The project does not require a build step or package installation.
 
 4. Open http://localhost:8000 in your browser.
 
-The Chart.js library is loaded from a CDN, so an internet connection is required when the page loads.
+Chart.js is loaded from a CDN on page load. Photo OCR loads the Tesseract.js runtime and English recognition model from CDNs on first use; an internet connection is required for the initial OCR load. The timetable image itself is processed in the browser and is not uploaded to the CDN.
 
 ## Data storage and privacy
 
@@ -67,6 +67,7 @@ The `js/ai.js` module uses deterministic, rule-based calculations over attendanc
     ├── db.js
     ├── academic-config.js
     ├── timetable-import.js
+    ├── timetable-ocr.js
     ├── timetable.js
     └── utils.js
 ```
@@ -102,7 +103,7 @@ The academic configuration validator uses Node.js's built-in test runner and req
 node --test tests/academic-config.test.cjs tests/timetable-config.test.cjs tests/timetable-import.test.cjs tests/timetable-ocr.test.cjs
 ```
 
-GitHub Actions runs this test file on pushes and pull requests.
+GitHub Actions runs the unit and syntax tests plus Chromium end-to-end tests on pushes and pull requests. Photo OCR parser fixtures run without downloading OCR models; browser tests mock the OCR worker to verify the review and import flow.
 
 ## Flexible attendance and institution policies
 
