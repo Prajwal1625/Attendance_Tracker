@@ -509,7 +509,7 @@ window.AttendApp = (function() {
       if (status) status.textContent = 'Choose a timetable photo to begin.';
       return;
     }
-    if (file.size > AttendTimetableOCR.MAX_IMAGE_BYTES || !/^image\\/(jpeg|png|webp|bmp)$/i.test(file.type || '')) {
+    if (file.size > AttendTimetableOCR.MAX_IMAGE_BYTES || !/^image\/(jpeg|png|webp|bmp)$/i.test(file.type || '')) {
       if (status) status.textContent = 'Choose a JPG, PNG, WebP or BMP photo under 10 MB.';
       return;
     }
