@@ -76,7 +76,7 @@ window.AttendTimetableOCR = (function () {
     const subjectName = text || (subjectId ? subjectId : '');
     if (!subjectName) return null;
     return {
-      subjectId: subjectId || ('OCR-' + _slug(subjectName).slice(0, 18) + '-' + serial),
+      subjectId: subjectId || ('OCR-' + _slug(subjectName).slice(0, 24)),
       subjectName,
       shortName: subjectName,
       credits: 0,
