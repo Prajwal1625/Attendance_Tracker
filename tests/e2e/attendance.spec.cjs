@@ -343,7 +343,7 @@ test('Photo timetable OCR creates editable suggestions and requires review befor
       createWorker: async () => ({
         recognize: async () => ({
           data: {
-            text: 'Monday 09:00-09:55 BCS501 Software Engineering\\nTuesday 10:00-10:55 BCS502 Computer Networks',
+            text: 'Monday 09:00-09:55 BCS501 Software Engineering\nTuesday 10:00-10:55 BCS502 Computer Networks',
             tsv: ''
           }
         }),
