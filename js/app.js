@@ -333,11 +333,6 @@ window.AttendApp = (function() {
     return rows.length ? AttendTimetableImport.rowsToCSV(rows) : '';
   }
 
-  function _manualRowsCSV(scope) {
-    const rows = _manualRowsFor(scope);
-    return rows.length ? AttendTimetableImport.rowsToCSV(rows) : '';
-  }
-
   function _ocrRowsFor(scope) {
     return scope === 'settings' ? _state.settingsOcrRows : _state.onboardOcrRows;
   }
@@ -376,10 +371,10 @@ window.AttendApp = (function() {
     ].map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
 
     const rowsMarkup = rows.map((row, index) => {
-      const field = (name, value, type) =>
-        '<label class="ocr-field"><span>' + name + '</span><input type="' + (type || 'text') +
+      const field = (key, label, value, type) =>
+        '<label class="ocr-field"><span>' + label + '</span><input type="' + (type || 'text') +
         '" value="' + _escapeHTML(value) + '" onchange="AttendApp.updateOcrCandidate(\'' +
-        scope + '\',' + index + ',\'' + name + '\',this.value)"></label>';
+        scope + '\',' + index + ',\'' + key + '\',this.value)"></label>';
       return '<div class="ocr-candidate-row">' +
         '<div class="ocr-candidate-heading"><strong>Suggestion ' + (index + 1) + '</strong>' +
         '<span>' + (row.confidence === null || row.confidence === undefined ? 'Text match' : 'OCR confidence ' + row.confidence + '%') + '</span>' +
@@ -387,13 +382,13 @@ window.AttendApp = (function() {
         '<div class="ocr-candidate-fields">' +
           '<label class="ocr-field"><span>Day</span><select onchange="AttendApp.updateOcrCandidate(\'' + scope + '\',' + index + ',\'day\',this.value)">' +
             dayOptions.replace('value="' + _escapeHTML(row.day) + '"', 'value="' + _escapeHTML(row.day) + '" selected') + '</select></label>' +
-          field('Subject code', row.subjectId || '') +
-          field('Subject name', row.subjectName || '') +
-          field('Start', row.start || '', 'time') +
-          field('End', row.end || '', 'time') +
+          field('subjectId', 'Subject code', row.subjectId || '') +
+          field('subjectName', 'Subject name', row.subjectName || '') +
+          field('start', 'Start', row.start || '', 'time') +
+          field('end', 'End', row.end || '', 'time') +
           '<label class="ocr-field"><span>Session type</span><select onchange="AttendApp.updateOcrCandidate(\'' + scope + '\',' + index + ',\'sessionType\',this.value)">' +
             typeOptions.replace('value="' + _escapeHTML(row.sessionType || 'T') + '"', 'value="' + _escapeHTML(row.sessionType || 'T') + '" selected') + '</select></label>' +
-          field('Batch / section', row.batch || '') +
+          field('batch', 'Batch / section', row.batch || '') +
         '</div>' +
         (row.sourceLine ? '<p class="ocr-source-line">Read as: ' + _escapeHTML(row.sourceLine) + '</p>' : '') +
       '</div>';
