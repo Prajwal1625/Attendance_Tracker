@@ -227,7 +227,7 @@ window.AttendTimetableOCR = (function () {
 
       const timeWords = new Set();
       row.words.forEach(word => {
-        if (/\d/.test(word.text) || /^(?:-|to)$/i.test(word.text)) timeWords.add(word);
+        if (/^\d{1,2}(?:[:.]\d{2})?(?:a\.?m\.?|p\.?m\.?)?$/i.test(word.text) || /^(?:-|to)$/i.test(word.text)) timeWords.add(word);
       });
 
       boundaries.forEach(boundary => {
