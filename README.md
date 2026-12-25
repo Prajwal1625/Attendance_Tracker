@@ -23,7 +23,7 @@ AttendAI is a browser-based attendance management application designed to help s
 - CSS3
 - Vanilla JavaScript (modular files)
 - IndexedDB
-- Chart.js 4.4.0 (loaded from jsDelivr CDN)
+- Chart.js 4.4.0 and Tesseract.js 7.0.0 (loaded from jsDelivr CDN on demand)
 
 ## Run locally
 
@@ -39,7 +39,7 @@ The project does not require a build step or package installation.
 
 4. Open http://localhost:8000 in your browser.
 
-The Chart.js library is loaded from a CDN, so an internet connection is required when the page loads.
+Chart.js is loaded from a CDN on page load. Photo OCR loads the Tesseract.js runtime and English recognition model from CDNs on first use; an internet connection is required for the initial OCR load. The timetable image itself is processed in the browser and is not uploaded to the CDN.
 
 ## Data storage and privacy
 
@@ -67,6 +67,7 @@ The `js/ai.js` module uses deterministic, rule-based calculations over attendanc
     ├── db.js
     ├── academic-config.js
     ├── timetable-import.js
+    ├── timetable-ocr.js
     ├── timetable.js
     └── utils.js
 ```
@@ -86,7 +87,11 @@ Supported timetable inputs:
 
 Every import is parsed and validated before it can change the active timetable. Overlapping sessions are surfaced as warnings. Applying a new configuration does not erase existing attendance records. New records are tagged with the active cohort-scoped semester ID; analysis only uses records tagged for that semester, while legacy untagged records are retained through active semester date-range and session matching. Export a CSV or JSON backup before replacing the timetable.
 
-The bundled Semester VII timetable is retained as a clearly labelled demo/default for compatibility. It is not presented as the official timetable for another institution. Scanned timetable photos and Excel `.xlsx` workbooks are not parsed in this release; convert Excel files to CSV or enter the sessions using the template. Photo/OCR extraction requires a separate OCR or vision integration and a student review step.
+The bundled Semester VII timetable is retained as a clearly labelled demo/default for compatibility. It is not presented as the official timetable for another institution. Excel `.xlsx` workbooks still need conversion to CSV.
+
+Photo-assisted timetable import uses Tesseract.js 7.0.0 in the browser with its English OCR model. The app loads the OCR engine and model assets from a CDN, but the selected photo is processed in the browser and is not sent to an AI API. It supports JPG, PNG, WebP and BMP photos up to 10 MB. OCR can suggest class rows from lines that include weekday/time/subject information and from simple weekday-column grids. Suggestions include editable day, subject code/name, start/end time, session type and batch fields. Temporary subject codes are generated when a code cannot be read.
+
+Photo OCR is **not a generative-AI timetable understanding service**. It can misread text, times, abbreviations, merged cells, handwriting, rotated or blurry photos, and the grid parser supports only common simple layouts. It is English-only in this iteration. The recognised text and candidate rows are shown for student review; no OCR suggestion is applied until the student edits/reviews it, hands it into the normal timetable import path, and validates/applies that configuration. Students should compare every suggested row against the original image.
 
 Academic configurations and attendance data are stored locally in IndexedDB. Cloud synchronisation and institution-managed timetable publishing are not included.
 
@@ -95,10 +100,10 @@ Academic configurations and attendance data are stored locally in IndexedDB. Clo
 The academic configuration validator uses Node.js's built-in test runner and requires no package installation:
 
 ```bash
-node --test tests/academic-config.test.cjs tests/timetable-config.test.cjs tests/timetable-import.test.cjs
+node --test tests/academic-config.test.cjs tests/timetable-config.test.cjs tests/timetable-import.test.cjs tests/timetable-ocr.test.cjs
 ```
 
-GitHub Actions runs this test file on pushes and pull requests.
+GitHub Actions runs the unit and syntax tests plus Chromium end-to-end tests on pushes and pull requests. Photo OCR parser fixtures run without downloading OCR models; browser tests mock the OCR worker to verify the review and import flow.
 
 ## Flexible attendance and institution policies
 

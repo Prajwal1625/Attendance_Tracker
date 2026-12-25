@@ -16,6 +16,14 @@ window.AttendApp = (function() {
     pendingAcademicConfigSource: null,
     onboardManualRows: [],
     settingsManualRows: [],
+    onboardOcrRows: [],
+    settingsOcrRows: [],
+    onboardOcrWarnings: [],
+    settingsOcrWarnings: [],
+    onboardOcrRawText: '',
+    settingsOcrRawText: '',
+    onboardOcrPreviewUrl: null,
+    settingsOcrPreviewUrl: null,
     target:           87,     // Personal planning target; not an institution rule
     policy:           null,
     policyProfiles:   [],
@@ -323,6 +331,242 @@ window.AttendApp = (function() {
   function _manualRowsCSV(scope) {
     const rows = _manualRowsFor(scope);
     return rows.length ? AttendTimetableImport.rowsToCSV(rows) : '';
+  }
+
+  function _ocrRowsFor(scope) {
+    return scope === 'settings' ? _state.settingsOcrRows : _state.onboardOcrRows;
+  }
+
+  function _ocrWarningsFor(scope) {
+    return scope === 'settings' ? _state.settingsOcrWarnings : _state.onboardOcrWarnings;
+  }
+
+  function _ocrRawTextFor(scope) {
+    return scope === 'settings' ? _state.settingsOcrRawText : _state.onboardOcrRawText;
+  }
+
+  function _setOcrState(scope, rows, warnings, rawText) {
+    if (scope === 'settings') {
+      _state.settingsOcrRows = rows;
+      _state.settingsOcrWarnings = warnings;
+      _state.settingsOcrRawText = rawText;
+    } else {
+      _state.onboardOcrRows = rows;
+      _state.onboardOcrWarnings = warnings;
+      _state.onboardOcrRawText = rawText;
+    }
+  }
+
+  function _renderOcrReview(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const container = document.getElementById(prefix + '-photo-review');
+    if (!container) return;
+    const rows = _ocrRowsFor(scope);
+    const warnings = _ocrWarningsFor(scope);
+    const rawText = _ocrRawTextFor(scope);
+    const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const dayOptions = dayNames.map(day => '<option value="' + day + '">' + day + '</option>').join('');
+    const typeOptions = [
+      ['T', 'Theory'], ['L', 'Lab / Practical'], ['P', 'Project'], ['OTHER', 'Other']
+    ].map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
+
+    const rowsMarkup = rows.map((row, index) => {
+      const field = (key, label, value, type) =>
+        '<label class="ocr-field"><span>' + label + '</span><input type="' + (type || 'text') +
+        '" value="' + _escapeHTML(value) + '" onchange="AttendApp.updateOcrCandidate(\'' +
+        scope + '\',' + index + ',\'' + key + '\',this.value)"></label>';
+      return '<div class="ocr-candidate-row">' +
+        '<div class="ocr-candidate-heading"><strong>Suggestion ' + (index + 1) + '</strong>' +
+        '<span>' + (row.confidence === null || row.confidence === undefined ? 'Text match' : 'OCR confidence ' + row.confidence + '%') + '</span>' +
+        '<button type="button" class="ocr-remove-btn" onclick="AttendApp.removeOcrCandidate(\'' + scope + '\',' + index + ')">Remove</button></div>' +
+        '<div class="ocr-candidate-fields">' +
+          '<label class="ocr-field"><span>Day</span><select onchange="AttendApp.updateOcrCandidate(\'' + scope + '\',' + index + ',\'day\',this.value)">' +
+            dayOptions.replace('value="' + _escapeHTML(row.day) + '"', 'value="' + _escapeHTML(row.day) + '" selected') + '</select></label>' +
+          field('subjectId', 'Subject code', row.subjectId || '') +
+          field('subjectName', 'Subject name', row.subjectName || '') +
+          field('start', 'Start', row.start || '', 'time') +
+          field('end', 'End', row.end || '', 'time') +
+          '<label class="ocr-field"><span>Session type</span><select onchange="AttendApp.updateOcrCandidate(\'' + scope + '\',' + index + ',\'sessionType\',this.value)">' +
+            typeOptions.replace('value="' + _escapeHTML(row.sessionType || 'T') + '"', 'value="' + _escapeHTML(row.sessionType || 'T') + '" selected') + '</select></label>' +
+          field('batch', 'Batch / section', row.batch || '') +
+        '</div>' +
+        (row.sourceLine ? '<p class="ocr-source-line">Read as: ' + _escapeHTML(row.sourceLine) + '</p>' : '') +
+      '</div>';
+    }).join('');
+
+    const warningsMarkup = warnings.length
+      ? '<ul class="ocr-warning-list">' + warnings.map(warning => '<li>' + _escapeHTML(warning) + '</li>').join('') + '</ul>'
+      : '<p class="import-valid-note">No parser warnings.</p>';
+    const rawMarkup = rawText
+      ? '<details class="ocr-raw-details"><summary>View recognised text</summary><textarea readonly rows="6">' + _escapeHTML(rawText) + '</textarea></details>'
+      : '';
+
+    container.innerHTML =
+      '<div class="ocr-review-panel">' +
+        '<div class="ocr-review-header"><strong>Review extracted timetable rows</strong><span>' + rows.length + ' suggestions</span></div>' +
+        warningsMarkup +
+        (rowsMarkup || '<p class="import-limit-note">No complete class rows were identified. You can still use the recognised text below and add missing classes manually.</p>') +
+        '<div class="import-actions">' +
+          '<button type="button" class="btn-ghost" onclick="AttendApp.addOcrCandidate(\'' + scope + '\')">Add blank suggestion</button>' +
+          '<button type="button" class="btn-primary" onclick="AttendApp.useOcrCandidates(\'' + scope + '\')" ' + (rows.length ? '' : 'disabled') + '>Use reviewed rows in timetable setup</button>' +
+        '</div>' +
+        rawMarkup +
+      '</div>';
+    container.classList.remove('hidden');
+  }
+
+  function updateOcrCandidate(scope, index, field, value) {
+    const allowed = new Set(['day', 'subjectId', 'subjectName', 'start', 'end', 'sessionType', 'batch']);
+    const rows = _ocrRowsFor(scope);
+    if (!allowed.has(field) || !rows[index]) return;
+    rows[index][field] = String(value || '').trim();
+    _renderOcrReview(scope);
+  }
+
+  function removeOcrCandidate(scope, index) {
+    _ocrRowsFor(scope).splice(index, 1);
+    _renderOcrReview(scope);
+  }
+
+  function addOcrCandidate(scope) {
+    _ocrRowsFor(scope).push({
+      day: 'Monday',
+      subjectId: '',
+      subjectName: '',
+      shortName: '',
+      credits: 0,
+      faculty: '',
+      subjectType: 'CORE',
+      start: '',
+      end: '',
+      sessionType: 'T',
+      batch: '',
+      confidence: null,
+      sourceLine: ''
+    });
+    _renderOcrReview(scope);
+  }
+
+  function useOcrCandidates(scope) {
+    const candidates = _ocrRowsFor(scope);
+    if (!candidates.length) {
+      toast('There are no photo suggestions to add.', 'warning');
+      return;
+    }
+    const manualRows = _manualRowsFor(scope);
+    if (manualRows.length && !window.confirm('Replace the existing manual timetable rows with these photo suggestions?')) return;
+
+    const rows = candidates.map(row => ({
+      day: row.day,
+      subjectId: row.subjectId,
+      subjectName: row.subjectName,
+      shortName: row.subjectName || row.shortName || '',
+      credits: 0,
+      faculty: '',
+      subjectType: row.subjectType || 'CORE',
+      start: row.start,
+      end: row.end,
+      sessionType: row.sessionType || 'T',
+      batch: row.batch || (_state.profile && _state.profile.batch) || ''
+    }));
+    manualRows.splice(0, manualRows.length, ...rows);
+    _renderManualRows(scope);
+
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const fileInput = document.getElementById(prefix === 'settings' ? 'academic-import-file' : 'onboard-timetable-file');
+    const csvInput = document.getElementById(prefix === 'settings' ? 'academic-manual-csv' : 'onboard-timetable-csv');
+    if (fileInput) fileInput.value = '';
+    if (csvInput) csvInput.value = '';
+    const demo = document.getElementById('onboard-use-demo');
+    if (demo) demo.checked = false;
+    toast(rows.length + ' photo suggestions added to the manual timetable. Correct missing values, then validate.', 'success');
+  }
+
+  function resetPhotoOcr(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const fileInput = document.getElementById(prefix + '-timetable-image');
+    const status = document.getElementById(prefix + '-photo-status');
+    const preview = document.getElementById(prefix + '-photo-preview');
+    const review = document.getElementById(prefix + '-photo-review');
+    const urlKey = scope === 'settings' ? 'settingsOcrPreviewUrl' : 'onboardOcrPreviewUrl';
+
+    _setOcrState(scope, [], [], '');
+    if (_state[urlKey]) {
+      URL.revokeObjectURL(_state[urlKey]);
+      _state[urlKey] = null;
+    }
+    if (preview) {
+      preview.removeAttribute('src');
+      preview.classList.add('hidden');
+    }
+    if (review) {
+      review.innerHTML = '';
+      review.classList.add('hidden');
+    }
+
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) {
+      if (status) status.textContent = 'Choose a timetable photo to begin.';
+      return;
+    }
+    if (file.size > AttendTimetableOCR.MAX_IMAGE_BYTES || !/^image\/(jpeg|png|webp|bmp)$/i.test(file.type || '')) {
+      if (status) status.textContent = 'Choose a JPG, PNG, WebP or BMP photo under 10 MB.';
+      return;
+    }
+
+    _state[urlKey] = URL.createObjectURL(file);
+    if (preview) {
+      preview.src = _state[urlKey];
+      preview.classList.remove('hidden');
+    }
+    if (status) status.textContent = 'New photo selected. Run extraction to create fresh suggestions.';
+  }
+
+  async function extractTimetableFromPhoto(scope) {
+    const prefix = scope === 'settings' ? 'settings' : 'onboard';
+    const fileInput = document.getElementById(prefix + '-timetable-image');
+    const status = document.getElementById(prefix + '-photo-status');
+    const preview = document.getElementById(prefix + '-photo-preview');
+    const button = document.getElementById(prefix + '-photo-run');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) {
+      toast('Choose a timetable photo first.', 'warning');
+      return false;
+    }
+
+    if (button) button.disabled = true;
+    if (status) status.textContent = 'Starting photo extraction…';
+    try {
+      const urlKey = scope === 'settings' ? 'settingsOcrPreviewUrl' : 'onboardOcrPreviewUrl';
+      if (!_state[urlKey]) {
+        _state[urlKey] = URL.createObjectURL(file);
+        if (preview) {
+          preview.src = _state[urlKey];
+          preview.classList.remove('hidden');
+        }
+      }
+
+      const result = await AttendTimetableOCR.recognizeImage(file, progress => {
+        if (status) status.textContent = progress.label +
+          (progress.progress === null || progress.progress === undefined ? '' : ' ' + progress.progress + '%');
+      });
+      const parsed = AttendTimetableOCR.parseRecognition(result.text, result.tsv);
+      _setOcrState(scope, parsed.rows, parsed.warnings, parsed.recognisedText);
+      _renderOcrReview(scope);
+      if (status) status.textContent = parsed.rows.length
+        ? 'Found ' + parsed.rows.length + ' possible class rows. Review each one before importing.'
+        : 'Text extracted, but no complete class rows were detected. Review the text or add rows manually.';
+      toast(parsed.rows.length
+        ? 'Photo text extracted. Verify the suggested rows against the original timetable.'
+        : 'Text extracted. Some rows need manual timetable entry.', parsed.rows.length ? 'success' : 'warning');
+      return parsed.rows.length > 0;
+    } catch (error) {
+      if (status) status.textContent = error.message;
+      toast(error.message, 'error');
+      return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
   }
 
   function _mergeStudentIntoAcademicConfig(config, profile) {
@@ -1847,6 +2091,12 @@ window.AttendApp = (function() {
     completeOnboarding,
     previewOnboardingTimetable,
     previewAcademicImport,
+    extractTimetableFromPhoto,
+    resetPhotoOcr,
+    updateOcrCandidate,
+    removeOcrCandidate,
+    addOcrCandidate,
+    useOcrCandidates,
     addManualTimetableRow,
     clearManualTimetableRows,
     applyAcademicImport,

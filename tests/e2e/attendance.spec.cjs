@@ -319,3 +319,65 @@ test('Manual timetable builder creates validated sessions during onboarding', as
   expect(config.subjects[0].id).toBe('IT101');
   expect(Object.values(config.weeklySchedule).reduce((total, rows) => total + rows.length, 0)).toBe(2);
 });
+
+
+test('Photo timetable OCR creates editable suggestions and requires review before onboarding', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#onboarding')).toBeVisible();
+  await page.locator('#student-name').fill('Photo OCR Student');
+  await page.locator('#student-institution').fill('Example Autonomous College');
+  await page.locator('#student-programme').fill('B.E.');
+  await page.locator('#student-branch').fill('Computer Science');
+  await page.locator('#student-batch').fill('A');
+  await page.locator('#onboard-next-btn').click();
+
+  await page.locator('#onboard-semester-number').fill('1');
+  await page.locator('#onboard-semester-name').fill('Semester I');
+  await page.locator('#onboard-academic-year').fill('2026-27');
+  await page.locator('#onboard-semester-start').fill('2026-07-01');
+  await page.locator('#onboard-semester-end').fill('2026-12-20');
+  await page.locator('#onboard-use-demo').uncheck();
+
+  await page.evaluate(() => {
+    // The OCR API is mocked in this browser test; the upload path still validates image MIME/size.
+    window.createImageBitmap = undefined;
+    window.Tesseract = {
+      createWorker: async () => ({
+        recognize: async () => ({
+          data: {
+            text: 'Monday 09:00-09:55 BCS501 Software Engineering\nTuesday 10:00-10:55 BCS502 Computer Networks',
+            tsv: ''
+          }
+        }),
+        terminate: async () => {}
+      })
+    };
+  });
+  const tinyPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2sAAAAASUVORK5CYII=',
+    'base64'
+  );
+  await page.locator('#onboard-timetable-image').setInputFiles({
+    name: 'timetable.png',
+    mimeType: 'image/png',
+    buffer: tinyPng
+  });
+  await page.locator('#onboard-photo-run').click();
+  await expect(page.locator('#onboard-photo-status')).toContainText('Found 2 possible class rows');
+  await expect(page.locator('#onboard-photo-review')).toContainText('Software Engineering');
+  await expect(page.locator('#onboard-photo-review')).toContainText('Computer Networks');
+
+  const codeInput = page.locator('#onboard-photo-review .ocr-candidate-row').first().locator('input').first();
+  await codeInput.fill('CS501');
+  await codeInput.blur();
+  await page.locator('#onboard-photo-review button[onclick*="useOcrCandidates"]').click();
+  await expect(page.locator('#onboard-manual-rows')).toContainText('CS501');
+  await page.locator('button[onclick="AttendApp.previewOnboardingTimetable()"]').click();
+  await expect(page.locator('#onboard-import-preview')).toContainText('2 subjects');
+  await expect(page.locator('#onboard-import-preview')).toContainText('2 weekly sessions');
+
+  await page.locator('#step-2 button[onclick="AttendApp.completeOnboarding()"]').click();
+  await expect(page.locator('#app')).toBeVisible();
+  const saved = await page.evaluate(async () => window.AttendDB.getSetting('academicConfig'));
+  expect(saved.subjects.map(subject => subject.id).sort()).toEqual(['BCS502', 'CS501']);
+});
