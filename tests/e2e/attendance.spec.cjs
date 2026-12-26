@@ -370,7 +370,30 @@ test('Photo timetable OCR creates editable suggestions and requires review befor
   const codeInput = page.locator('#onboard-photo-review .ocr-candidate-row').first().locator('input').first();
   await codeInput.fill('CS501');
   await codeInput.blur();
-  await page.locator('#onboard-photo-review button[onclick*="useOcrCandidates"]').click();
+
+  const reviewChecks = page.locator('#onboard-photo-review .ocr-review-checkbox');
+  const useReviewedButton = page.locator('#onboard-photo-review button[onclick*="useOcrCandidates"]');
+  await expect(reviewChecks).toHaveCount(2);
+  await expect(useReviewedButton).toBeDisabled();
+
+  // Direct calls must not bypass the per-row review gate.
+  await page.evaluate(() => window.AttendApp.useOcrCandidates('onboarding'));
+  await expect(page.locator('#onboard-manual-rows')).toContainText('No manually added sessions yet.');
+
+  await reviewChecks.nth(0).check();
+  await expect(useReviewedButton).toBeDisabled();
+  await reviewChecks.nth(1).check();
+  await expect(useReviewedButton).toBeEnabled();
+
+  // Editing a checked suggestion invalidates its acknowledgement.
+  const secondSubjectName = page.locator('#onboard-photo-review .ocr-candidate-row').nth(1).locator('input').nth(1);
+  await secondSubjectName.fill('Computer Networks Verified');
+  await secondSubjectName.blur();
+  await expect(useReviewedButton).toBeDisabled();
+  await reviewChecks.nth(1).check();
+  await expect(useReviewedButton).toBeEnabled();
+
+  await useReviewedButton.click();
   await expect(page.locator('#onboard-manual-rows')).toContainText('CS501');
   await page.locator('button[onclick="AttendApp.previewOnboardingTimetable()"]').click();
   await expect(page.locator('#onboard-import-preview')).toContainText('2 subjects');
