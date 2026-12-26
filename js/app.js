@@ -346,12 +346,15 @@ window.AttendApp = (function() {
   }
 
   function _setOcrState(scope, rows, warnings, rawText) {
+    // Every fresh OCR suggestion starts unchecked. Students must compare each
+    // row with the source timetable before it can enter the import workflow.
+    const reviewRows = rows.map(row => ({ ...row, manuallyReviewed: false }));
     if (scope === 'settings') {
-      _state.settingsOcrRows = rows;
+      _state.settingsOcrRows = reviewRows;
       _state.settingsOcrWarnings = warnings;
       _state.settingsOcrRawText = rawText;
     } else {
-      _state.onboardOcrRows = rows;
+      _state.onboardOcrRows = reviewRows;
       _state.onboardOcrWarnings = warnings;
       _state.onboardOcrRawText = rawText;
     }
@@ -369,6 +372,8 @@ window.AttendApp = (function() {
     const typeOptions = [
       ['T', 'Theory'], ['L', 'Lab / Practical'], ['P', 'Project'], ['OTHER', 'Other']
     ].map(([value, label]) => '<option value="' + value + '">' + label + '</option>').join('');
+    const reviewedCount = rows.filter(row => row.manuallyReviewed === true).length;
+    const unreviewedCount = rows.length - reviewedCount;
 
     const rowsMarkup = rows.map((row, index) => {
       const field = (key, label, value, type) =>
@@ -391,6 +396,10 @@ window.AttendApp = (function() {
           field('batch', 'Batch / section', row.batch || '') +
         '</div>' +
         (row.sourceLine ? '<p class="ocr-source-line">Read as: ' + _escapeHTML(row.sourceLine) + '</p>' : '') +
+        '<label class="ocr-manual-review"><input class="ocr-review-checkbox" type="checkbox" ' +
+          (row.manuallyReviewed === true ? 'checked ' : '') +
+          'onchange="AttendApp.markOcrCandidateReviewed(\'' + scope + '\',' + index + ',this.checked)">' +
+          '<span>I compared this row with the original timetable and verified it.</span></label>' +
       '</div>';
     }).join('');
 
@@ -403,12 +412,18 @@ window.AttendApp = (function() {
 
     container.innerHTML =
       '<div class="ocr-review-panel">' +
-        '<div class="ocr-review-header"><strong>Review extracted timetable rows</strong><span>' + rows.length + ' suggestions</span></div>' +
+        '<div class="ocr-review-header"><strong>Review extracted timetable rows</strong><span>' +
+          reviewedCount + ' / ' + rows.length + ' rows checked</span></div>' +
         warningsMarkup +
-        (rowsMarkup || '<p class="import-limit-note">No complete class rows were identified. You can still use the recognised text below and add missing classes manually.</p>') +
+        (rowsMarkup || '<p class="import-limit-note">No complete class rows were identified. You can still use the recognised text below and add rows manually.</p>') +
+        '<p class="ocr-review-requirement">' +
+          (unreviewedCount ? 'Compare every suggestion with the original timetable and check each confirmation box (' + unreviewedCount + ' remaining).' : 'Every extracted row has been explicitly reviewed.') +
+        '</p>' +
         '<div class="import-actions">' +
           '<button type="button" class="btn-ghost" onclick="AttendApp.addOcrCandidate(\'' + scope + '\')">Add blank suggestion</button>' +
-          '<button type="button" class="btn-primary" onclick="AttendApp.useOcrCandidates(\'' + scope + '\')" ' + (rows.length ? '' : 'disabled') + '>Use reviewed rows in timetable setup</button>' +
+          '<button type="button" class="btn-primary" onclick="AttendApp.useOcrCandidates(\'' + scope + '\')" ' +
+            (rows.length && unreviewedCount === 0 ? '' : 'disabled') +
+            '>Use reviewed rows in timetable setup</button>' +
         '</div>' +
         rawMarkup +
       '</div>';
@@ -420,6 +435,15 @@ window.AttendApp = (function() {
     const rows = _ocrRowsFor(scope);
     if (!allowed.has(field) || !rows[index]) return;
     rows[index][field] = String(value || '').trim();
+    // Any edit invalidates the earlier acknowledgement for this row.
+    rows[index].manuallyReviewed = false;
+    _renderOcrReview(scope);
+  }
+
+  function markOcrCandidateReviewed(scope, index, checked) {
+    const rows = _ocrRowsFor(scope);
+    if (!rows[index]) return;
+    rows[index].manuallyReviewed = checked === true;
     _renderOcrReview(scope);
   }
 
@@ -442,7 +466,8 @@ window.AttendApp = (function() {
       sessionType: 'T',
       batch: '',
       confidence: null,
-      sourceLine: ''
+      sourceLine: '',
+      manuallyReviewed: false
     });
     _renderOcrReview(scope);
   }
@@ -451,7 +476,12 @@ window.AttendApp = (function() {
     const candidates = _ocrRowsFor(scope);
     if (!candidates.length) {
       toast('There are no photo suggestions to add.', 'warning');
-      return;
+      return false;
+    }
+    if (candidates.some(row => row.manuallyReviewed !== true)) {
+      toast('Review every photo suggestion against the original timetable before importing.', 'warning');
+      _renderOcrReview(scope);
+      return false;
     }
     const manualRows = _manualRowsFor(scope);
     if (manualRows.length && !window.confirm('Replace the existing manual timetable rows with these photo suggestions?')) return;
@@ -2094,6 +2124,7 @@ window.AttendApp = (function() {
     extractTimetableFromPhoto,
     resetPhotoOcr,
     updateOcrCandidate,
+    markOcrCandidateReviewed,
     removeOcrCandidate,
     addOcrCandidate,
     useOcrCandidates,
