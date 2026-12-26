@@ -67,6 +67,7 @@ window.AttendTimetableOCR = (function () {
   function _subjectFromText(value, serial) {
     let text = String(value || '').replace(/[|;•·]/g, ' ').replace(/\s+/g, ' ').trim();
     text = text.replace(/^(?:subject|course|class)\s*[:=-]?\s*/i, '');
+    text = text.replace(/\b(?:room|rm)\s*[:#-]?\s*[A-Z0-9-]+\b/ig, ' ').replace(/\s+/g, ' ').trim();
     const codeMatch = text.match(/\b([A-Z]{2,8}[\s-]?\d{2,4}[A-Z]?)\b/i);
     let subjectId = '';
     if (codeMatch) {
@@ -111,7 +112,6 @@ window.AttendTimetableOCR = (function () {
 
       const day = normalizeDay(dayMatch[1]);
       let subjectText = line.replace(dayMatch[0], ' ').replace(time.raw, ' ');
-      subjectText = subjectText.replace(/\b(?:room|rm)\s*[:#-]?\s*[A-Z0-9-]+\b/ig, ' ');
       subjectText = subjectText.replace(/^[\s:;,.-]+|[\s:;,.-]+$/g, '');
       const subject = _subjectFromText(subjectText, serial);
       if (!subject) {
@@ -129,7 +129,7 @@ window.AttendTimetableOCR = (function () {
       serial += 1;
     });
 
-    return { rows, warnings };
+    return { rows, warnings, layout: 'explicit rows' };
   }
 
   function _parseTSV(tsv) {
@@ -189,9 +189,194 @@ window.AttendTimetableOCR = (function () {
     return rows;
   }
 
+  function _findTimeRangesInRow(rowWords) {
+    const ranges = [];
+    const consumed = new Set();
+
+    for (let start = 0; start < rowWords.length; start += 1) {
+      if (consumed.has(start)) continue;
+      let found = null;
+      const last = Math.min(rowWords.length - 1, start + 5);
+
+      for (let end = last; end >= start; end -= 1) {
+        const joined = rowWords.slice(start, end + 1).map(word => word.text).join(' ');
+        const normalized = joined
+          .replace(/[‐‑‒–—]/g, '-')
+          .replace(/\s*([:.])\s*/g, '$1')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const parsed = parseTimeRange(normalized);
+        if (!parsed) continue;
+        const parsedText = parsed.raw
+          .replace(/[‐‑‒–—]/g, '-')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (parsedText.toLowerCase() !== normalized.toLowerCase()) continue;
+
+        const indexes = [];
+        for (let index = start; index <= end; index += 1) indexes.push(index);
+        const left = rowWords[start].left;
+        const rightWord = rowWords[end];
+        found = {
+          ...parsed,
+          wordIndexes: indexes,
+          left,
+          right: rightWord.left + rightWord.width,
+          centerX: (left + rightWord.left + rightWord.width) / 2
+        };
+        break;
+      }
+
+      if (found) {
+        ranges.push(found);
+        found.wordIndexes.forEach(index => consumed.add(index));
+        start = found.wordIndexes[found.wordIndexes.length - 1];
+      }
+    }
+    return ranges.sort((a, b) => a.left - b.left);
+  }
+
+  function _subjectFromCellWords(words, excludedIndexes, serial) {
+    const text = words
+      .filter((word, index) => !excludedIndexes.has(index) && !normalizeDay(word.text))
+      .map(word => word.text)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return _subjectFromText(text, serial);
+  }
+
+  function _averageConfidence(words) {
+    if (!words.length) return null;
+    return Math.round(words.reduce((sum, word) => sum + word.confidence, 0) / words.length);
+  }
+
+  function _parseStackedDayRows(tsv) {
+    const words = _parseTSV(tsv);
+    if (words.length < 6) return { rows: [], warnings: [], layout: 'stacked weekday rows' };
+    const visualRows = _clusterWordsByRow(words);
+    const output = [];
+    let activeDay = null;
+    let serial = 1;
+
+    visualRows.forEach(row => {
+      const dayHits = row.words.map((word, index) => ({
+        day: normalizeDay(word.text),
+        index
+      })).filter(item => item.day);
+      const distinctDays = Array.from(new Set(dayHits.map(item => item.day)));
+
+      // A row containing several weekdays is a column header, not a day section.
+      if (distinctDays.length > 1) {
+        activeDay = null;
+        return;
+      }
+      if (distinctDays.length === 1) activeDay = distinctDays[0];
+      if (!activeDay) return;
+
+      const timeRanges = _findTimeRangesInRow(row.words);
+      if (timeRanges.length !== 1) return;
+
+      const excluded = new Set(timeRanges[0].wordIndexes);
+      dayHits.forEach(item => excluded.add(item.index));
+      const subject = _subjectFromCellWords(row.words, excluded, serial);
+      if (!subject) return;
+
+      const subjectWords = row.words.filter((word, index) =>
+        !excluded.has(index) && !normalizeDay(word.text)
+      );
+      output.push({
+        day: activeDay,
+        ...subject,
+        start: timeRanges[0].start,
+        end: timeRanges[0].end,
+        confidence: _averageConfidence(subjectWords),
+        sourceLine: row.words.map(word => word.text).join(' ')
+      });
+      serial += 1;
+    });
+
+    return {
+      rows: output,
+      warnings: output.length
+        ? ['Weekday labels were carried down across following rows where the timetable appears to use merged day cells. Verify each carried weekday.']
+        : [],
+      layout: 'stacked weekday rows'
+    };
+  }
+
+  function _parseTimeColumnGrid(tsv) {
+    const words = _parseTSV(tsv);
+    if (words.length < 8) return { rows: [], warnings: [], layout: 'time-column grid' };
+    const visualRows = _clusterWordsByRow(words);
+    const headers = visualRows.map(row => ({
+      row,
+      ranges: _findTimeRangesInRow(row.words)
+    })).filter(item => item.ranges.length >= 2)
+      .sort((a, b) => b.ranges.length - a.ranges.length || a.row.centerY - b.row.centerY);
+
+    if (!headers.length) return { rows: [], warnings: [], layout: 'time-column grid' };
+    const header = headers[0];
+    const periods = header.ranges.slice().sort((a, b) => a.centerX - b.centerX);
+    const centers = periods.map(period => period.centerX);
+    const gaps = centers.slice(1).map((center, index) => center - centers[index]);
+    const sortedGaps = gaps.slice().sort((a, b) => a - b);
+    const typicalGap = sortedGaps[Math.floor(sortedGaps.length / 2)] || 100;
+    const columns = periods.map((period, index) => ({
+      ...period,
+      minX: index === 0 ? period.centerX - typicalGap / 2 : (centers[index - 1] + period.centerX) / 2,
+      maxX: index === periods.length - 1 ? period.centerX + typicalGap / 2 : (period.centerX + centers[index + 1]) / 2
+    }));
+
+    const output = [];
+    let activeDay = null;
+    let serial = 1;
+
+    visualRows.filter(row => row.centerY > header.row.centerY).forEach(row => {
+      const dayHits = row.words.map((word, index) => ({
+        day: normalizeDay(word.text),
+        index
+      })).filter(item => item.day);
+      const distinctDays = Array.from(new Set(dayHits.map(item => item.day)));
+      if (distinctDays.length > 1) {
+        activeDay = null;
+        return;
+      }
+      if (distinctDays.length === 1) activeDay = distinctDays[0];
+      if (!activeDay || _findTimeRangesInRow(row.words).length) return;
+
+      columns.forEach(column => {
+        const cellWords = row.words.filter(word =>
+          word.centerX >= column.minX &&
+          word.centerX < column.maxX &&
+          !normalizeDay(word.text)
+        );
+        const subject = _subjectFromText(cellWords.map(word => word.text).join(' '), serial);
+        if (!subject) return;
+        output.push({
+          day: activeDay,
+          ...subject,
+          start: column.start,
+          end: column.end,
+          confidence: _averageConfidence(cellWords),
+          sourceLine: cellWords.map(word => word.text).join(' ')
+        });
+        serial += 1;
+      });
+    });
+
+    return {
+      rows: output,
+      warnings: output.length
+        ? ['Time-column layout was inferred from the timetable header. Check every period-to-subject mapping and any merged cells.']
+        : [],
+      layout: 'time-column grid'
+    };
+  }
+
   function _parseGridRows(tsv) {
     const words = _parseTSV(tsv);
-    if (words.length < 8) return { rows: [], warnings: [] };
+    if (words.length < 8) return { rows: [], warnings: [], layout: 'weekday-column grid' };
     const visualRows = _clusterWordsByRow(words);
     const dayHeaderCandidates = visualRows.map(row => {
       const found = new Map();
@@ -203,7 +388,7 @@ window.AttendTimetableOCR = (function () {
     }).filter(item => item.found.size >= 2)
       .sort((a, b) => b.found.size - a.found.size);
 
-    if (!dayHeaderCandidates.length) return { rows: [], warnings: [] };
+    if (!dayHeaderCandidates.length) return { rows: [], warnings: [], layout: 'weekday-column grid' };
 
     const header = dayHeaderCandidates[0];
     const days = Array.from(header.found.entries())
@@ -220,40 +405,31 @@ window.AttendTimetableOCR = (function () {
     }));
 
     const medianHeight = words.map(word => word.height).sort((a, b) => a - b)[Math.floor(words.length / 2)] || 12;
-    const rowTolerance = Math.max(10, medianHeight * 1.25);
     const output = [];
     let serial = 1;
 
     visualRows.filter(row => row.centerY > header.row.centerY + medianHeight).forEach(row => {
-      const rowText = row.words.map(word => word.text).join(' ');
-      const time = parseTimeRange(rowText);
-      if (!time) return;
-
-      const timeWords = new Set();
-      row.words.forEach(word => {
-        if (/^\d{1,2}(?:[:.]\d{2})?(?:a\.?m\.?|p\.?m\.?)?$/i.test(word.text) || /^(?:-|to)$/i.test(word.text)) timeWords.add(word);
-      });
+      const timeRanges = _findTimeRangesInRow(row.words);
+      if (!timeRanges.length) return;
+      const time = timeRanges[0];
+      const timeWords = new Set(time.wordIndexes);
 
       boundaries.forEach(boundary => {
-        const cellWords = row.words.filter(word =>
+        const cellWords = row.words.filter((word, index) =>
           word.centerX >= boundary.minX &&
           word.centerX < boundary.maxX &&
-          !timeWords.has(word) &&
+          !timeWords.has(index) &&
           !normalizeDay(word.text)
         );
-        const cellText = cellWords.map(word => word.text).join(' ').replace(/\s+/g, ' ').trim();
-        const subject = _subjectFromText(cellText, serial);
+        const subject = _subjectFromText(cellWords.map(word => word.text).join(' '), serial);
         if (!subject) return;
-        const confidence = cellWords.length
-          ? Math.round(cellWords.reduce((sum, word) => sum + word.confidence, 0) / cellWords.length)
-          : null;
         output.push({
           day: boundary.day,
           ...subject,
           start: time.start,
           end: time.end,
-          confidence,
-          sourceLine: cellText
+          confidence: _averageConfidence(cellWords),
+          sourceLine: cellWords.map(word => word.text).join(' ')
         });
         serial += 1;
       });
@@ -262,8 +438,9 @@ window.AttendTimetableOCR = (function () {
     return {
       rows: output,
       warnings: output.length
-        ? ['Photo table layout was inferred from word positions. Check every suggested weekday and time.']
-        : []
+        ? ['Weekday-column layout was inferred from word positions. Check every suggested weekday and time.']
+        : [],
+      layout: 'weekday-column grid'
     };
   }
 
@@ -277,13 +454,56 @@ window.AttendTimetableOCR = (function () {
     });
   }
 
+  function _mergeAdjacentLabSessions(rows) {
+    const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const sorted = rows.slice().sort((a, b) =>
+      dayOrder.indexOf(a.day) - dayOrder.indexOf(b.day) ||
+      a.start.localeCompare(b.start)
+    );
+    const merged = [];
+
+    sorted.forEach(row => {
+      const previous = merged[merged.length - 1];
+      const sameLab = previous &&
+        row.sessionType === 'L' &&
+        previous.sessionType === 'L' &&
+        previous.day === row.day &&
+        previous.subjectId === row.subjectId &&
+        (previous.batch || '') === (row.batch || '') &&
+        previous.end === row.start;
+
+      if (sameLab) {
+        previous.end = row.end;
+        previous.sourceLine = [previous.sourceLine, row.sourceLine].filter(Boolean).join(' / ');
+        if (previous.confidence !== null && row.confidence !== null) {
+          previous.confidence = Math.round((previous.confidence + row.confidence) / 2);
+        }
+      } else {
+        merged.push({ ...row });
+      }
+    });
+
+    return merged;
+  }
+
   function parseRecognition(text, tsv) {
-    const explicit = _extractExplicitRows(text);
-    const grid = _parseGridRows(tsv);
-    const chosen = grid.rows.length > explicit.rows.length ? grid : explicit;
-    const rows = _dedupe(chosen.rows);
+    const candidates = [
+      _extractExplicitRows(text),
+      _parseTimeColumnGrid(tsv),
+      _parseGridRows(tsv),
+      _parseStackedDayRows(tsv)
+    ];
+    const chosen = candidates.reduce((best, candidate) =>
+      candidate.rows.length > best.rows.length ? candidate : best
+    , candidates[0]);
+
+    const uniqueRows = _dedupe(chosen.rows);
+    const rows = _mergeAdjacentLabSessions(uniqueRows);
     const warnings = chosen.warnings.slice();
 
+    if (rows.length < uniqueRows.length) {
+      warnings.push('Adjacent periods with the same recognised lab subject were combined into one continuous lab session.');
+    }
     if (!rows.length) {
       warnings.push('No complete weekday + time + subject rows were detected. Review the recognised text and add missing classes manually, or try a clearer, straight-on photo.');
     }
@@ -296,6 +516,7 @@ window.AttendTimetableOCR = (function () {
     return {
       rows,
       warnings,
+      layout: chosen.layout || 'unknown',
       recognisedText: String(text || '').trim()
     };
   }
