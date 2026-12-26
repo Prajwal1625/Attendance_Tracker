@@ -296,7 +296,7 @@ window.AttendTimetableOCR = (function () {
     sorted.forEach(range => {
       let startMinutes = _minutesFromClock(range.start);
       let endMinutes = _minutesFromClock(range.end);
-      const hasMeridian = /\\b(?:am|pm)\\b/i.test(range.raw);
+      const hasMeridian = /\b(?:am|pm)\b/i.test(range.raw);
       if (!hasMeridian && previousEnd !== null && startMinutes < previousEnd) {
         const shiftedStart = startMinutes + 720;
         const shiftedEnd = endMinutes + 720;
@@ -416,10 +416,10 @@ window.AttendTimetableOCR = (function () {
 
   function _subjectsFromTimetableCell(text, serial) {
     const source = String(text || '').replace(/\s+/g, ' ').trim();
-    const pairs = Array.from(source.matchAll(/\\b([A-Z]{2,8}[\\s-]?\\d{2,4}[A-Z]?)\\s*\\(\\s*(B\\d+)\\s*\\)/gi));
-    if (/\\bLAB\\b/i.test(source) && pairs.length >= 2) {
+    const pairs = Array.from(source.matchAll(/\b([A-Z]{2,8}[\s-]?\d{2,4}[A-Z]?)\s*\(\s*(B\d+)\s*\)/gi));
+    if (/\bLAB\b/i.test(source) && pairs.length >= 2) {
       return pairs.map((pair, index) => {
-        const subjectId = pair[1].toUpperCase().replace(/[\\s-]+/g, '');
+        const subjectId = pair[1].toUpperCase().replace(/[\s-]+/g, '');
         const batch = pair[2].toUpperCase();
         return {
           subjectId,
@@ -472,7 +472,7 @@ window.AttendTimetableOCR = (function () {
     const inferredMondayIndex = firstLabeledDay === 'Tuesday'
       ? scheduleRows.findIndex((row, index) =>
         index < firstLabeledIndex &&
-        row.words.some(word => /\\b[A-Z]{2,8}\\d{2,4}[A-Z]?\\b/i.test(word.text))
+        row.words.some(word => /\b[A-Z]{2,8}\d{2,4}[A-Z]?\b/i.test(word.text))
       )
       : -1;
 
@@ -487,7 +487,7 @@ window.AttendTimetableOCR = (function () {
     for (let rowIndex = 0; rowIndex < scheduleRows.length; rowIndex += 1) {
       const row = scheduleRows[rowIndex];
       const rowText = row.words.map(word => word.text).join(' ').toUpperCase();
-      if (/\\bCOURSE\\s+CODE\\b|\\bSL\\.?\\s+NO\\b/.test(rowText)) break;
+      if (/\bCOURSE\s+CODE\b|\bSL\.?\s+NO\b/.test(rowText)) break;
 
       const distinctDays = Array.from(new Set(
         row.words.map(word => normalizeDay(word.text)).filter(Boolean)
@@ -506,7 +506,7 @@ window.AttendTimetableOCR = (function () {
 
       const groups = _groupCellWords(row.words);
       groups.forEach(group => {
-        const cellText = group.words.map(word => word.text).join(' ').replace(/\\s+/g, ' ').trim();
+        const cellText = group.words.map(word => word.text).join(' ').replace(/\s+/g, ' ').trim();
         if (!cellText || _isNonTeachingCell(cellText)) return;
 
         const groupWidth = Math.max(1, group.right - group.left);
@@ -515,6 +515,10 @@ window.AttendTimetableOCR = (function () {
           column,
           overlap: Math.max(0, Math.min(group.right, column.maxX) - Math.max(group.left, column.minX))
         })).filter(item => item.overlap > overlapThreshold);
+
+        // The day-name column lies to the left of the first period and may contain
+        // a badly recognized weekday token. Never reinterpret it as a subject.
+        if (!matchedColumns.length) return;
 
         if (!matchedColumns.length) return;
         matchedColumns.sort((a, b) => a.column.centerX - b.column.centerX);
@@ -551,7 +555,7 @@ window.AttendTimetableOCR = (function () {
       });
 
       if (distinctDays.length === 1 && distinctDays[0] === 'Saturday' &&
-          /\\b(?:VALUE|ACTIVITIES)\\b/i.test(rowText)) {
+          /\b(?:VALUE|ACTIVITIES)\b/i.test(rowText)) {
         break;
       }
     }
